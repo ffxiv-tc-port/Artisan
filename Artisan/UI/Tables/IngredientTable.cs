@@ -969,7 +969,16 @@ namespace Artisan.UI.Tables
             if (itemId == 0)
                 return;
 
-            if (Marketboard)
+            // 優先交給 Marketbuddy；它拒絕或端點不在時，MarketBoardPlugin 在就退回原本的 /pmb。
+            if (MarketbuddyIPC.CanOpen(itemId))
+            {
+                var clicked = ImGui.Selectable("Check Market Prices (Marketbuddy)".Loc());
+                if (ImGui.IsItemHovered())
+                    ImGuiEx.SetTooltip("Opens Marketbuddy's Market Lookup window at this item. It shows prices you have seen on the market board yourself.".Loc());
+                if (clicked && !MarketbuddyIPC.TryOpen(itemId) && Marketboard)
+                    Chat.Instance.SendMessage($"/pmb {itemName}");
+            }
+            else if (Marketboard)
             {
                 if (ImGui.Selectable("Market Board Lookup".Loc()))
                 {

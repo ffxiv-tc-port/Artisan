@@ -288,9 +288,11 @@ internal sealed class NqMaterialCheckView(NewCraftingList list) : IDisposable
 
     private static string QualityGatedText() => "Expert, collectable, required-quality or cosmic recipe: quality matters, not checked.".Loc();
 
-    private static string SolveText(SolveResult solve) => solve.Fail switch
+    internal static string SolveText(SolveResult solve) => solve.Fail switch
     {
+        SolveFail.None when solve.Collectable => "Worst case with NQ materials: ?? / collectable tier threshold ??".Loc(solve.FinalQuality, solve.Cap),
         SolveFail.None => "Worst case with NQ materials: ?? / max ??".Loc(solve.FinalQuality, solve.Cap),
+        SolveFail.NoThreshold => "Unknown: no collectability thresholds found for this item.".Loc(),
         SolveFail.NoStats => "Unknown: no stats for this job (no gearset).".Loc(),
         SolveFail.NotRaphael => "Unknown: this recipe is not solved by Raphael (not assigned, and automatic generation is off).".Loc(),
         SolveFail.Level => "Unknown: job level is below the recipe level.".Loc(),

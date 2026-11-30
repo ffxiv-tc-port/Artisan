@@ -325,12 +325,20 @@ namespace Artisan.CraftingLists
 
         public static void AddAllSubcrafts(Recipe selectedRecipe, NewCraftingList selectedList, int amounts = 1, int loops = 1)
         {
+            var before = CollectableSubcraftNq.Wants(selectedRecipe) ? selectedList.Recipes.Select(x => x.ID).ToHashSet() : null;
+            AddSubcraftsRecursive(selectedRecipe, selectedList, amounts, loops);
+            if (before != null)
+                CollectableSubcraftNq.OnSubcraftsAdded(selectedList, selectedRecipe, selectedList.Recipes.Select(x => x.ID).Where(x => !before.Contains(x)));
+        }
+
+        private static void AddSubcraftsRecursive(Recipe selectedRecipe, NewCraftingList selectedList, int amounts, int loops)
+        {
             foreach (var subItem in selectedRecipe.Ingredients().Where(x => x.Amount > 0))
             {
                 var subRecipe = CraftingListHelpers.GetIngredientRecipe(subItem.Item.RowId);
                 if (subRecipe != null)
                 {
-                    AddAllSubcrafts(subRecipe.Value, selectedList, subItem.Amount * amounts, loops);
+                    AddSubcraftsRecursive(subRecipe.Value, selectedList, subItem.Amount * amounts, loops);
 
                     var quant = Math.Ceiling(subItem.Amount / (double)subRecipe.Value.AmountResult * loops * amounts);
                     if (selectedList.Recipes.Any(x => x.ID == subRecipe.Value.RowId))

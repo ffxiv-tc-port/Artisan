@@ -300,6 +300,7 @@ public unsafe class Artisan : IDalamudPlugin
         Step("SimpleTweaks.DisableImprovedLogTweak", SimpleTweaks.DisableImprovedLogTweak);
         Step("PreCrafting.Update", PreCrafting.Update);
         Step("Endurance.Update", Endurance.Update);
+        Step("CollectableSubcraftNq.Tick", CollectableSubcraftNq.Tick);
 
         if (cw.RepeatTrial && !Endurance.Enable)
         {

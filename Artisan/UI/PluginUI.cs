@@ -944,6 +944,10 @@ namespace Artisan.UI
                     P.Config.Save();
                 }
 
+                if (ImGui.Checkbox("Collectables: set auto-added materials to Quick Synthesis when NQ materials still reach the target tier".Loc(), ref P.Config.CollectableSubcraftsQuickSynth))
+                    P.Config.Save();
+                ImGuiComponents.HelpMarker("When you add a collectable (not cosmic exploration, not expert) to a list together with its materials, Artisan has Raphael solve it in the background with your current gearset stats, NQ materials only and the worst condition sequence. If it still reaches the collectable tier chosen in the solver settings, the material rows added for it are set to Quick Synthesis. Materials that also feed items needing HQ stay as they are. If it can't be decided, nothing changes; the list editor and chat say why.".Loc());
+
                 if (ImGui.Checkbox("Reset \"Number of Times to Add\" after adding to list.".Loc(), ref P.Config.ResetTimesToAdd))
                     P.Config.Save();
 

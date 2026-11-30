@@ -207,6 +207,50 @@ namespace Artisan.CraftingLists
             return result;
         }
 
+        /// <summary>
+        /// 收藏品加入清單時自動改簡易製作的列：<see cref="Plan"/> 判 Change、在 <paramref name="products"/>（呼叫端只給做得到目標段數的收藏品）的素材樹下、
+        /// 而且是這次自動加入的 <paramref name="newRows"/>。共用素材的判斷全交給 Plan，這裡不另判。
+        /// </summary>
+        public static List<uint> AutoNqRows(IReadOnlyList<NqCheckNode> nodes, IReadOnlyList<NqCheckRow> rows, IEnumerable<uint> products, IReadOnlySet<uint> newRows)
+        {
+            var under = RowsUnder(nodes, products);
+            return rows.Where(r => r.Kind == NqRowKind.Change && under.Contains(r.RecipeId) && newRows.Contains(r.RecipeId)).Select(r => r.RecipeId).Distinct().ToList();
+        }
+
+        /// <summary><paramref name="products"/> 的素材樹（清單裡做的素材，一路往下；不含成品自己）。跳過中的列不算做得出來。</summary>
+        public static HashSet<uint> RowsUnder(IReadOnlyList<NqCheckNode> nodes, IEnumerable<uint> products)
+        {
+            var producers = new Dictionary<uint, List<int>>();
+            for (var i = 0; i < nodes.Count; i++)
+                if (!nodes[i].Locked)
+                    Add(producers, nodes[i].ResultItemId, i);
+
+            var under = new HashSet<uint>();
+            var seen = new HashSet<int>();
+            var stack = new Stack<int>();
+            foreach (var id in products)
+                for (var i = 0; i < nodes.Count; i++)
+                    if (nodes[i].RecipeId == id && !nodes[i].Locked && seen.Add(i))
+                        stack.Push(i);
+            while (stack.Count > 0)
+            {
+                var n = nodes[stack.Pop()];
+                foreach (var ing in n.Ingredients)
+                {
+                    if (ing.Amount <= 0 || ing.ItemId == n.ResultItemId || !producers.TryGetValue(ing.ItemId, out var ps))
+                        continue;
+                    foreach (var p in ps)
+                    {
+                        if (!seen.Add(p))
+                            continue;
+                        under.Add(nodes[p].RecipeId);
+                        stack.Push(p);
+                    }
+                }
+            }
+            return under;
+        }
+
         private static void Add(Dictionary<uint, List<int>> map, uint key, int value)
         {
             if (!map.TryGetValue(key, out var l))

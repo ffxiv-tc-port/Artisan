@@ -23,18 +23,26 @@ namespace Artisan.CraftingLists
     /// 契約：Start／Apply／Undo／Fingerprint 只在框架執行緒呼叫。背景只跑 raphael-cli 與 <see cref="NqMaterialPlanner"/>，
     /// 不碰 P.Config、遊戲記憶體或別的插件；卸載時 <see cref="CancelAll"/> 砍掉 raphael-cli。
     /// 判準：當下各職業的套裝能力值＋該列設定的食物藥水（不含公會加成）、起始品質 0、最差狀態序列（--adversarial）求解，最差品質達上限才算做得滿。
+    /// 非宇宙、非專家、沒有必要品質的收藏品改看 <see cref="CollectableTarget"/>（設定的目標段數門檻）。
     /// </remarks>
     internal sealed class NqMaterialCheck : IDisposable
     {
-        internal enum SolveFail { None, NoStats, NotRaphael, Level, Timeout, CliError }
+        internal enum SolveFail { None, NoStats, NotRaphael, Level, Timeout, CliError, NoThreshold }
 
-        internal sealed record SolveResult(NqSolveOutcome Outcome, int FinalQuality, int Cap, SolveFail Fail, string Detail);
+        /// <param name="Cap">判準的目標品質：一般配方是品質上限，<paramref name="Collectable"/> 時是目標段數的門檻。</param>
+        internal sealed record SolveResult(NqSolveOutcome Outcome, int FinalQuality, int Cap, SolveFail Fail, string Detail, bool Collectable = false);
 
         internal sealed record Report(IReadOnlyList<NqCheckRow> Rows, IReadOnlyDictionary<uint, SolveResult> Solves, string Fingerprint, int Jobs, TimeSpan Elapsed);
 
-        private sealed record SolveJob(string Args, int Cap, List<uint> RecipeIds);
+        // 同一組參數的配方可能一個是收藏品、一個不是 ⇒ 目標各自帶著，求一次、各自判。
+        private sealed record SolveJob(string Args, List<(uint Id, int Target, bool Collectable)> Recipes);
+
+        private sealed record CliRun(string Output, SolveFail Fail, string Detail);
 
         private static readonly ConcurrentDictionary<NqMaterialCheck, byte> Live = new();
+
+        // 參數含能力值與求解設定，同參數同答案；自動檢查遇到清單變動要重跑，靠它不必再等一次。
+        private static readonly ConcurrentDictionary<string, string> OutputCache = new();
 
         private CancellationTokenSource? cts;
         private int total, done;
@@ -90,15 +98,16 @@ namespace Artisan.CraftingLists
             foreach (var id in NqMaterialPlanner.RecipesToSolve(nodes))
             {
                 var recipe = LuminaSheets.RecipeSheet![id];
+                var collectable = IsCheckedCollectable(recipe);
                 var craftType = recipe.CraftType.RowId;
                 if (!snapshot.IsKnown(craftType))
                 {
-                    pre[id] = new(NqSolveOutcome.Unknown, 0, 0, SolveFail.NoStats, "");
+                    pre[id] = new(NqSolveOutcome.Unknown, 0, 0, SolveFail.NoStats, "", collectable);
                     continue;
                 }
                 if (!UsesRaphael(id))
                 {
-                    pre[id] = new(NqSolveOutcome.Unknown, 0, 0, SolveFail.NotRaphael, "");
+                    pre[id] = new(NqSolveOutcome.Unknown, 0, 0, SolveFail.NotRaphael, "", collectable);
                     continue;
                 }
 
@@ -108,10 +117,15 @@ namespace Artisan.CraftingLists
                 // 公會加成不算：清單跑到一半可能就過期了。
                 stats.AddConsumables(new(config.RequiredFood, config.RequiredFoodHQ), new(config.RequiredPotion, config.RequiredPotionHQ), 0);
                 var craft = Crafting.BuildCraftStateForRecipe(stats, (Job)((uint)Job.CRP + craftType), recipe);
-                var cap = Calculations.RecipeMaxQuality(craft.Recipe, craft.LevelTable);
+                var cap = collectable ? CollectableTarget(craft, P.Config.SolverCollectibleMode) : Calculations.RecipeMaxQuality(craft.Recipe, craft.LevelTable);
+                if (collectable && cap <= 0)
+                {
+                    pre[id] = new(NqSolveOutcome.Unknown, 0, 0, SolveFail.NoThreshold, "", collectable);
+                    continue;
+                }
                 if (RaphaelCache.DescribeLevelGate(craft) != null)
                 {
-                    pre[id] = new(NqSolveOutcome.Unknown, 0, cap, SolveFail.Level, "");
+                    pre[id] = new(NqSolveOutcome.Unknown, 0, cap, SolveFail.Level, "", collectable);
                     continue;
                 }
 
@@ -120,8 +134,8 @@ namespace Artisan.CraftingLists
                     : P.Config.RaphaelSolverConfig.AllowBackloadProgress;
                 var args = BuildArgs(craft, backload, threads);
                 if (!jobs.TryGetValue(args, out var job))
-                    jobs[args] = job = new SolveJob(args, cap, new List<uint>());
-                job.RecipeIds.Add(id);
+                    jobs[args] = job = new SolveJob(args, new());
+                job.Recipes.Add((id, cap, collectable));
             }
 
             var cli = Path.Join(Path.GetDirectoryName(Svc.PluginInterface.AssemblyLocation.FullName), "raphael-cli.exe");
@@ -153,9 +167,15 @@ namespace Artisan.CraftingLists
                 foreach (var job in jobs)
                 {
                     token.ThrowIfCancellationRequested();
-                    var res = RunCli(cli, job.Args, job.Cap, limit, token);
-                    foreach (var id in job.RecipeIds)
-                        solves[id] = res;
+                    var run = OutputCache.TryGetValue(job.Args, out var cached) ? new CliRun(cached, SolveFail.None, "") : RunCli(cli, job.Args, limit, token);
+                    foreach (var (id, target, collectable) in job.Recipes)
+                        solves[id] = ToResult(run, target, collectable);
+                    if (run.Fail == SolveFail.None && int.TryParse(LastLine(run.Output), out _))
+                    {
+                        if (OutputCache.Count > 256)
+                            OutputCache.Clear();
+                        OutputCache[job.Args] = run.Output;
+                    }
                     Interlocked.Increment(ref done);
                 }
                 token.ThrowIfCancellationRequested();
@@ -180,7 +200,17 @@ namespace Artisan.CraftingLists
             }
         }
 
-        private static SolveResult RunCli(string cli, string args, int cap, TimeSpan limit, CancellationToken token)
+        private static SolveResult ToResult(CliRun run, int target, bool collectable)
+        {
+            if (run.Fail != SolveFail.None)
+                return new(NqSolveOutcome.Unknown, 0, target, run.Fail, run.Detail, collectable);
+            var outcome = Judge(run.Output, target, out var quality);
+            return outcome == NqSolveOutcome.Unknown
+                ? new(outcome, 0, target, SolveFail.CliError, LastLine(run.Output) ?? "", collectable)
+                : new(outcome, quality, target, SolveFail.None, "", collectable);
+        }
+
+        private static CliRun RunCli(string cli, string args, TimeSpan limit, CancellationToken token)
         {
             using var process = new Process
             {
@@ -222,15 +252,12 @@ namespace Artisan.CraftingLists
             }
             token.ThrowIfCancellationRequested();
             if (timeout.IsCancellationRequested)
-                return new(NqSolveOutcome.Unknown, 0, cap, SolveFail.Timeout, "");
+                return new("", SolveFail.Timeout, "");
 
             var output = outTask.Result;
             if (process.ExitCode != 0)
-                return new(NqSolveOutcome.Unknown, 0, cap, SolveFail.CliError, LastLine(errTask.Result) ?? $"exit {process.ExitCode}");
-            var outcome = Judge(output, cap, out var quality);
-            return outcome == NqSolveOutcome.Unknown
-                ? new(outcome, 0, cap, SolveFail.CliError, LastLine(output) ?? "")
-                : new(outcome, quality, cap, SolveFail.None, "");
+                return new(output, SolveFail.CliError, LastLine(errTask.Result) ?? $"exit {process.ExitCode}");
+            return new(output, SolveFail.None, "");
         }
 
         private static string? LastLine(string text)
@@ -247,6 +274,19 @@ namespace Artisan.CraftingLists
                 return NqSolveOutcome.Unknown;
             return finalQuality >= cap ? NqSolveOutcome.Full : NqSolveOutcome.Short;
         }
+
+        /// <summary>用段數判斷的收藏品：非宇宙、非專家、沒有必要品質。其餘收藏品照舊當成要 HQ、不求解。</summary>
+        internal static bool IsCheckedCollectable(Lumina.Excel.Sheets.Recipe r)
+            => r.Number != 0 && !r.IsExpert && r.RequiredQuality == 0 && (r.ItemResult.ValueNullable?.AlwaysCollectable ?? false);
+
+        /// <summary>目標段數的品質門檻，與 StandardSolver 的取法相同；讀不到門檻（解算器會當一般配方衝上限）回 0。</summary>
+        internal static int CollectableTarget(CraftState craft, int mode)
+            => craft.CraftQualityMin1 <= 0 ? 0 : mode switch
+            {
+                1 => craft.CraftQualityMin1,
+                2 => craft.CraftQualityMin2,
+                _ => craft.CraftQualityMin3,
+            };
 
         /// <summary>求解參數：起始品質固定 0、一律 --adversarial；不帶專精技能（心神、快速改革），只照使用者的後置進展設定。</summary>
         internal static string BuildArgs(CraftState craft, bool backload, int threads)
@@ -284,9 +324,12 @@ namespace Artisan.CraftingLists
                 var ingredients = r.Ingredients().Where(x => x.Amount > 0 && x.Item.RowId != 0)
                     .Select(x => new PrecraftIngredient(x.Item.RowId, x.Amount)).ToList();
                 var options = item.ListItemOptions;
-                var gated = r.IsExpert || r.RequiredQuality > 0 || r.Number == 0 || (r.ItemResult.ValueNullable?.AlwaysCollectable ?? false);
+                var collectable = IsCheckedCollectable(r);
+                var qualityMatters = r.IsExpert || r.RequiredQuality > 0 || r.Number == 0 || (r.ItemResult.ValueNullable?.AlwaysCollectable ?? false);
+                // 這些配方勾了簡易製作也照樣跑品質循環（見 NqProgressOnly），不算吃 NQ 素材；收藏品看段數、不看 CanHq。
                 nodes.Add(new NqCheckNode(item.ID, r.ItemResult.RowId, r.AmountResult, item.Quantity, ingredients,
-                    options?.NQOnly ?? false, (options?.Skipping ?? false) || item.Quantity <= 0, gated, r.CanHq));
+                    (options?.NQOnly ?? false) && !qualityMatters, (options?.Skipping ?? false) || item.Quantity <= 0,
+                    qualityMatters && !collectable, r.CanHq || collectable));
             }
             return nodes;
         }

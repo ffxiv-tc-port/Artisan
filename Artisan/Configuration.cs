@@ -233,6 +233,11 @@ namespace Artisan
         public bool SkipTimedGatherConfirm = false;
 
         public int SolverCollectibleMode = 3;
+
+        // 收藏品連同素材加入清單時，NQ 素材最差狀態也做得到 SolverCollectibleMode 的段數，就把這次自動加入的素材列改簡易製作。
+        // 缺鍵走這裡的初始值（Configuration.Load 是 JObject.ToObject）⇒ 既有使用者也是開。
+        public bool CollectableSubcraftsQuickSynth = true;
+
         public ItemFilter ShowItemsV1 { get; set; } = ItemFilter.All;
 
         public bool PinMiniMenu = false;

@@ -551,6 +551,8 @@ internal class ListEditor : Window, IDisposable
         if (prepCard.Draw(NeedsToRefreshTable ? null : Table, Table == null && RegenerateTask?.IsCompleted == false))
             EnsureTable(force: true);
 
+        DrawCollectableNqStatus();
+
         if (ImGui.BeginTabBar("CraftingListEditor", ImGuiTabBarFlags.None))
         {
             if (ImGui.BeginTabItem("Recipes".Loc()))
@@ -1781,6 +1783,42 @@ internal class ListEditor : Window, IDisposable
         ImGui.SetCursorPosY(windowSize.Y - ImGui.GetFrameHeight() - ImGui.GetStyle().WindowPadding.Y);
         if (ImGui.Button("Close Help".Loc(), -Vector2.UnitX))
             ImGui.CloseCurrentPopup();
+    }
+
+    private int collectableNqSeen;
+
+    private void DrawCollectableNqStatus()
+    {
+        if (CollectableSubcraftNq.StatusFor(SelectedList) is not { } status)
+            return;
+        if (status.Seq != collectableNqSeen)
+        {
+            collectableNqSeen = status.Seq;
+            NeedsToRefreshTable = true;
+        }
+        var color = status.State switch
+        {
+            CollectableSubcraftNq.State.Applied => ImGuiColors.HealerGreen,
+            CollectableSubcraftNq.State.Kept => ImGuiColors.DalamudYellow,
+            _ => ImGuiColors.DalamudGrey,
+        };
+        using (ImRaii.PushColor(ImGuiCol.Text, color))
+            ImGui.TextWrapped(status.Text);
+        if (status.State is CollectableSubcraftNq.State.Checking or CollectableSubcraftNq.State.Waiting)
+            return;
+        var processing = CraftingListUI.Processing;
+        if (status.State == CollectableSubcraftNq.State.Applied)
+        {
+            if (processing)
+                ImGui.BeginDisabled();
+            if (ImGui.SmallButton("Undo###CollectableNqUndo".Loc()))
+                CollectableSubcraftNq.Undo(SelectedList);
+            if (processing)
+                ImGui.EndDisabled();
+            ImGui.SameLine();
+        }
+        if (ImGui.SmallButton("Hide###CollectableNqHide".Loc()))
+            CollectableSubcraftNq.Hide(SelectedList);
     }
 
     private void DrawListSettings()

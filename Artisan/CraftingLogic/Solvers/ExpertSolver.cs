@@ -238,6 +238,8 @@ public class ExpertSolver : Solver
             rules.Add(("內靜10層前高效先半價補耐久", c => c.PliantRepairBeforeIQ = false));
         if (cfg.PliantRepairLowerCPReserve)
             rules.Add(("內靜10層後高效補耐久少留一組加工的CP", c => c.PliantRepairLowerCPReserve = false));
+        if (cfg.MuMeTrainedPerfection)
+            rules.Add(("堅信期間先放工匠的絕技", c => c.MuMeTrainedPerfection = false));
         if (rules.Count == 0)
             return "";
         if (step.Index == 1)
@@ -259,6 +261,9 @@ public class ExpertSolver : Solver
 
     private static Skills SolveOpenerMuMe(ExpertSolverSettings cfg, CraftState craft, StepState step)
     {
+        // 堅信期間先放工匠的絕技：之後那次加成的高速／集中製作不扣耐久；必要品質配方照舊留給闊步＋改革下的坯料加工。
+        if (cfg.MuMeTrainedPerfection && craft.CraftExpert && step.TrainedPerfectionAvailable && !HoldTrainedPerfection(cfg, craft) && CU(craft, step, Skills.TrainedPerfection))
+            return Skills.TrainedPerfection;
         bool lastChance = step.MuscleMemoryLeft == 1;
 
         if (step.Condition == Condition.Pliant)

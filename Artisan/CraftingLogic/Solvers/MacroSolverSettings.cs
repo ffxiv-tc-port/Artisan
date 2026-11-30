@@ -30,6 +30,8 @@ public class MacroSolverSettings
         public string RaphaelBackgroundTriedKey = "";
         /// <summary>這份解求出時已套用「確保可靠度達不到最高品質就改用不確保的解」的判斷。舊快取沒有這欄（false）＝沒判過。</summary>
         public bool RaphaelReliabilityChecked = false;
+        /// <summary>這份解是會判收藏品省圖紙的版本求的（不論當時適不適用）。舊快取沒有這欄（false）＝沒判過。</summary>
+        public bool RaphaelDelineationChecked = false;
     }
 
     public class MacroStep

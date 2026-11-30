@@ -61,13 +61,8 @@ namespace Artisan.CraftingLogic.Solvers
             var key = GetKey(craft);
             if (!NeedsBackgroundSolve(craft, solution!, key))
                 return;
-            var cfg = P.Config.RaphaelSolverConfig;
-            var solveConfig = TempConfigs.GetValueOrDefault(key) ?? new()
-            {
-                EnsureReliability = cfg.AllowEnsureReliability,
-                HeartAndSoul = cfg.ShowSpecialistSettings && craft.Specialist,
-                QuickInno = cfg.ShowSpecialistSettings && craft.Specialist,
-            };
+            // 後置進展欄位不看：QueueBackgroundSolve 一律拿掉。
+            var solveConfig = TempConfigs.GetValueOrDefault(key) ?? DefaultSolveConfig(craft);
             QueueBackgroundSolve(craft, key, solution!, solveConfig);
         }
 

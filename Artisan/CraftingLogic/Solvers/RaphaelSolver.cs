@@ -399,6 +399,17 @@ namespace Artisan.CraftingLogic.Solvers
                 var fallbackArguments = config.EnsureReliability && P.Config.RaphaelSolverConfig.ReliabilityFallback
                     ? SolveArguments(craft, new RaphaelSolutionConfig { HeartAndSoul = config.HeartAndSoul, QuickInno = config.QuickInno }, true, P.Config.RaphaelSolverConfig.MaximumThreads, out _)
                     : null;
+                // 收藏品省圖紙：上面是不帶專心致志與快速改革的參數；這份是做不到目標時才用的備案。
+                var delineationTarget = DelineationTargetFor(craft, config);
+                var solvedConfig = config;
+                RaphaelSolutionConfig? withConfig = null;
+                string? withArguments = null;
+                var withBackload = false;
+                if (delineationTarget > 0)
+                {
+                    withConfig = new RaphaelSolutionConfig { EnsureReliability = config.EnsureReliability, BackloadProgress = config.BackloadProgress, HeartAndSoul = true, QuickInno = true };
+                    withArguments = SolveArguments(craft, withConfig, true, P.Config.RaphaelSolverConfig.MaximumThreads, out withBackload);
+                }
 
                 var cts = new CancellationTokenSource();
                 // 🔴 取消回呼跑在 CancelAfter 的計時器執行緒(或任何呼叫 Cancel() 的執行緒)上,回呼丟出來的例外
@@ -447,9 +458,42 @@ namespace Artisan.CraftingLogic.Solvers
                             Svc.Log.Information($"Raphael:{FailedSolves[failKey]}(配方 {craft.RecipeId},{key})。");
                             return;
                         }
-                        if (process.ExitCode != 0)
+                        var exitCode = process.ExitCode;
+                        var delineationNeeded = false;
+                        if (withArguments != null && !cts.IsCancellationRequested)
                         {
-                            var failure = DescribeCliFailure(error, process.ExitCode);
+                            var run = new CliRun(output, error, exitCode);
+                            var outcome = ChooseDelineationSolution(key, craft, delineationTarget, ref run, ref backload, withArguments, withBackload, a => RunCli(a, cts.Token), out var detail);
+                            (output, error, exitCode) = run;
+                            if (Shutdown.IsCancellationRequested)
+                                return;
+                            if (outcome == DelineationOutcome.Cancelled)
+                            {
+                                // 比照求解被砍：記失敗（配方視窗不每幀重送），不存只做到較低段數的解。
+                                FailedSolves[failKey] = $"Raphael 在 {timeout.TotalSeconds:0} 秒內沒算完（或被手動取消），已停止求解";
+                                Svc.Log.Information($"Raphael:配方 {craft.RecipeId}（收藏品省圖紙）{detail}；{FailedSolves[failKey]}。");
+                                if (!fallbackMode)
+                                {
+                                    DuoLog.Error(FailedSolves[failKey]);
+                                    AbortWaitingAutomation();
+                                }
+                                return;
+                            }
+                            if (outcome == DelineationOutcome.WithNeeded)
+                            {
+                                solvedConfig = withConfig!;
+                                delineationNeeded = true;
+                            }
+                            Svc.Log.Information(outcome switch
+                            {
+                                DelineationOutcome.WithoutReaches => $"Raphael:配方 {craft.RecipeId}（收藏品）不帶專心致志與快速改革也做得到目標段數，不用這兩招：{detail}。",
+                                DelineationOutcome.WithNeeded => $"Raphael:配方 {craft.RecipeId}（收藏品）不帶專心致志與快速改革做不到目標段數，改用允許這兩招的解：{detail}。",
+                                _ => $"Raphael:配方 {craft.RecipeId}（收藏品）不帶專心致志與快速改革做不到目標段數，但允許這兩招的解沒有比較好，照用不帶的結果：{detail}。",
+                            });
+                        }
+                        if (exitCode != 0)
+                        {
+                            var failure = DescribeCliFailure(error, exitCode);
                             // 記下來:同一組條件在這個 session 內不再重複 spawn。
                             FailedSolves[failKey] = failure;
                             if (fallbackMode)
@@ -487,6 +531,8 @@ namespace Artisan.CraftingLogic.Solvers
 
                             if (cts.IsCancellationRequested)
                                 return;
+                            if (solved && delineationNeeded && DelineationNotice(craft) is { } notice)
+                                Svc.Chat.Print("[Artisan] " + notice);
                             if (!solved)
                             {
                                 // 等候中的呼叫端有 FailedSolves 擋重送；關掉自動產生會讓之後的開工前求解也靜默失效。
@@ -532,7 +578,7 @@ namespace Artisan.CraftingLogic.Solvers
                             FailedSolves.TryRemove(failKey, out _);
                             P.Config.Save();
                             if (backload)
-                                QueueBackgroundSolve(craft, key, macro, config);
+                                QueueBackgroundSolve(craft, key, macro, solvedConfig);
                         });
 
                         cts.Token.ThrowIfCancellationRequested();
@@ -670,6 +716,7 @@ namespace Artisan.CraftingLogic.Solvers
                     MinControl = craft.StatControl,
                     MinCraftsmanship = craft.StatCraftsmanship,
                     RaphaelNoBackload = !backload,
+                    RaphaelDelineationChecked = true,
                 }
             };
         }
@@ -969,13 +1016,7 @@ namespace Artisan.CraftingLogic.Solvers
             var key = GetKey(craft);
             if (!TempConfigs.TryGetValue(key, out var solveCfg))
             {
-                solveCfg = new()
-                {
-                    EnsureReliability = cfg.AllowEnsureReliability,
-                    BackloadProgress = cfg.AllowBackloadProgress,
-                    HeartAndSoul = cfg.ShowSpecialistSettings && craft.Specialist,
-                    QuickInno = cfg.ShowSpecialistSettings && craft.Specialist,
-                };
+                solveCfg = DefaultSolveConfig(craft);
                 TempConfigs[key] = solveCfg;
             }
             Build(craft, solveCfg, fallbackDeadline, replaces);
@@ -1019,13 +1060,7 @@ namespace Artisan.CraftingLogic.Solvers
                 var key = GetKey(craft);
 
                 if (!TempConfigs.ContainsKey(key))
-                {
-                    TempConfigs.Add(key, new());
-                    TempConfigs[key].EnsureReliability = P.Config.RaphaelSolverConfig.AllowEnsureReliability;
-                    TempConfigs[key].BackloadProgress = P.Config.RaphaelSolverConfig.AllowBackloadProgress;
-                    TempConfigs[key].HeartAndSoul = P.Config.RaphaelSolverConfig.ShowSpecialistSettings && craft.Specialist;
-                    TempConfigs[key].QuickInno = P.Config.RaphaelSolverConfig.ShowSpecialistSettings && craft.Specialist;
-                }
+                    TempConfigs.Add(key, DefaultSolveConfig(craft));
 
                 if (hasSolution)
                 {
@@ -1044,8 +1079,8 @@ namespace Artisan.CraftingLogic.Solvers
                     // 重求成功會照自動切換改配方的解算器：指定了別的解算器的配方不碰。
                     if (liveStats && (solverIsRaph || config.CurrentSolverType.Length == 0) && !CosmicRaphaelGate.OwnsAutoBuild(config, craft))
                     {
-                        if (!TryRefreshFreeOpener(craft, solution!, key))
-                            TryRefreshReliability(craft, solution!, key);
+                        if (!TryRefreshFreeOpener(craft, solution!, key) && !TryRefreshReliability(craft, solution!, key))
+                            TryRefreshDelineation(craft, solution!, key);
                     }
                     var curStats = CharacterStats.GetCurrentStats();
                     //Svc.Log.Debug($"{curStats.Craftsmanship}/{craft.StatCraftsmanship} - {curStats.Control}/{craft.StatControl} - {curStats.CP}/{craft.StatCP}");
@@ -1116,10 +1151,17 @@ namespace Artisan.CraftingLogic.Solvers
                     raphChanges |= ImGui.Checkbox(ReliabilityLabel.Get("Ensure reliability".Loc(), key), ref TempConfigs[key].EnsureReliability);
                 if (P.Config.RaphaelSolverConfig.AllowBackloadProgress)
                     raphChanges |= ImGui.Checkbox(ProgressLabel.Get("Backload progress".Loc(), key), ref TempConfigs[key].BackloadProgress);
+                var specialistChanged = false;
                 if (P.Config.RaphaelSolverConfig.ShowSpecialistSettings && craft.Specialist)
-                    raphChanges |= ImGui.Checkbox(HeartSoulLabel.Get("Allow heart and soul usage".Loc(), key), ref TempConfigs[key].HeartAndSoul);
+                    specialistChanged |= ImGui.Checkbox(HeartSoulLabel.Get("Allow heart and soul usage".Loc(), key), ref TempConfigs[key].HeartAndSoul);
                 if (P.Config.RaphaelSolverConfig.ShowSpecialistSettings && craft.Specialist)
-                    raphChanges |= ImGui.Checkbox(QuickInnoLabel.Get("Allow quick innovation usage".Loc(), key), ref TempConfigs[key].QuickInno);
+                    specialistChanged |= ImGui.Checkbox(QuickInnoLabel.Get("Allow quick innovation usage".Loc(), key), ref TempConfigs[key].QuickInno);
+                // 使用者自己選了：照勾選求解，不再先試不帶、也不自動補上。
+                if (specialistChanged)
+                    TempConfigs[key].DelineationsWithheld = false;
+                raphChanges |= specialistChanged;
+                if (TempConfigs[key].DelineationsWithheld)
+                    ImGuiEx.TextWrapped(ImGuiColors.DalamudGrey, WithheldNote());
 
                 changed |= raphChanges;
 
@@ -1175,6 +1217,8 @@ namespace Artisan.CraftingLogic.Solvers
         public bool LowQualityFreeOpener = true;
         public bool BackgroundNoBackload = true;
         public bool ShowSpecialistSettings = false;
+        // 缺鍵保留這裡的初始值（Configuration.Load 是 JObject.ToObject）⇒ 既有使用者也是開。
+        public bool CollectableSaveDelineations = true;
         public bool ExactCraftsmanship = false;
         public bool AutoGenerate = false;
         public bool AutoSwitch = false;
@@ -1231,6 +1275,15 @@ namespace Artisan.CraftingLogic.Solvers
                 ImGui.Unindent();
             }
             changed |= ImGui.Checkbox("Show specialist options when available".Loc(), ref ShowSpecialistSettings);
+            if (ShowSpecialistSettings)
+            {
+                ImGui.Indent();
+                var heartAndSoul = Skills.HeartAndSoul.NameOfAction();
+                var quickInno = Skills.QuickInnovation.NameOfAction();
+                changed |= ImGui.Checkbox("Collectables (not Cosmic Exploration, not expert): don't use ?? or ?? when the target collectability tier is reachable without them".Loc(heartAndSoul, quickInno), ref CollectableSaveDelineations);
+                ImGuiComponents.HelpMarker("Saves a Crafter's Delineation per craft. On a specialist job, for collectables without required quality, Raphael first solves without ?? and ??. If that solution, played in normal conditions, reaches the collectability tier chosen in the solver settings, it is used. Otherwise Raphael solves again with them allowed, and chat says so once. Cosmic Exploration, expert recipes and all other recipes are unchanged. With automatic generation on, a cached collectable solution that uses them is re-solved once (the old one stays in use until the new one is ready).".Loc(heartAndSoul, quickInno));
+                ImGui.Unindent();
+            }
             changed |= ImGui.Checkbox("Automatically generate a solution if a valid one hasn't been created.".Loc(), ref AutoGenerate);
 
             if (AutoGenerate)
@@ -1299,6 +1352,9 @@ namespace Artisan.CraftingLogic.Solvers
         public bool BackloadProgress = false;
         public bool HeartAndSoul = false;
         public bool QuickInno = false;
+        /// <summary>預設本來會允許專心致志與快速改革，因收藏品省圖紙（<see cref="RaphaelCache.DelineationSavingTarget"/>）先不帶；使用者動過這兩個勾選就清掉。</summary>
+        [NonSerialized]
+        public bool DelineationsWithheld = false;
         public string Macro = string.Empty;
 
         public int MinCP = 0;

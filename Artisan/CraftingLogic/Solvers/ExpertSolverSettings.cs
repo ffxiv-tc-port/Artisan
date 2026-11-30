@@ -65,6 +65,7 @@ public class ExpertSolverSettings
     public bool PliantRepairLowerCPReserve = true; // after 10 iq: pliant manipulation / master's mend need cp for one fewer half-combo afterwards
     public bool MuMeTrainedPerfection = true; // use trained perfection right after muscle memory (not on required-quality recipes that hold it for prep touch)
     public bool QuickInnovationOnGood = true; // specialist: quick innovation before a touch on good/excellent when innovation is not up
+    public bool InnovationWhileBuildingIQ = true; // recipes whose quality target is large relative to cp: innovation before prudent touch while building iq
     public bool FinishRepairDurability = true; // finishing progress: master's mend when durability cannot last until progress is done and cp covers the repair plus the synths
 
     public ExpertSolverSettings()
@@ -149,6 +150,8 @@ public class ExpertSolverSettings
         ImGuiComponents.HelpMarker("Recipes with required quality still keep ?? for ?? if that required-quality option is on.".Loc(Skills.TrainedPerfection.NameOfAction(), Skills.PreparatoryTouch.NameOfAction()));
         changed |= ImGui.Checkbox("Specialist: use ?? before a touch on ?? / ?? when ?? is not active".Loc(Skills.QuickInnovation.NameOfAction(), Condition.Good.ToLocalizedString(), Condition.Excellent.ToLocalizedString(), Buffs.Innovation.NameOfBuff()), ref QuickInnovationOnGood);
         changed |= ImGui.Checkbox("Finishing ??: use ?? when ?? would run out before ?? is done and CP allows".Loc(ProgressString, Skills.MastersMend.NameOfAction(), DurabilityString, ProgressString), ref FinishRepairDurability);
+        changed |= ImGui.Checkbox("Recipes where CP cannot max out ??: use ?? while building ?? stacks".Loc(QualityString, Skills.Innovation.NameOfAction(), Buffs.InnerQuiet.NameOfBuff()), ref InnovationWhileBuildingIQ);
+        ImGuiComponents.HelpMarker("Decided when the craft starts, from the quality target, your Control and your CP. Recipes you can usually max out are not affected.".Loc());
         changed |= ImGui.Checkbox("Max out Ishgard Restoration recipes instead of just hitting max breakpoint".Loc(), ref MaxIshgardRecipes);
         ImGuiComponents.HelpMarker("This will try to maximise quality to earn more Skyward points.".Loc());
         changed |= ImGui.Checkbox("Max out Cosmic Exploration recipes instead of hitting third breakpoint".Loc(), ref MaxCosmicRecipes);

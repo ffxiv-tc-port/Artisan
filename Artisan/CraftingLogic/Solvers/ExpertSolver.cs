@@ -168,7 +168,7 @@ public class ExpertSolver : Solver
         var progressDeficit = remainingProgress - estCarefulSynthProgress; // if >0, we need more progress before we can start finisher
         var cpAvailableForQuality = step.RemainingCP - reservedCPForProgress;
 
-        var qualityTarget = (craft.IshgardExpert && cfg.MaxIshgardRecipes) || (craft.IsCosmic && craft.CraftCollectible && cfg.MaxCosmicRecipes) ? craft.CraftQualityMax : craft.CraftQualityMin3; // TODO: reconsider, this is a bit of a hack
+        var qualityTarget = QualityTarget(cfg, craft);
         if (step.Index == 1)
         {
             // always open with special action
@@ -210,6 +210,19 @@ public class ExpertSolver : Solver
 
         // try to finish the craft
         return new(SolveFinishProgress(cfg, craft, step, step.Quality >= qualityTarget), isMid ? "finish emergency" : "finish");
+    }
+
+    private static int QualityTarget(ExpertSolverSettings cfg, CraftState craft)
+        => (craft.IshgardExpert && cfg.MaxIshgardRecipes) || (craft.IsCosmic && craft.CraftCollectible && cfg.MaxCosmicRecipes) ? craft.CraftQualityMax : craft.CraftQualityMin3; // TODO: reconsider, this is a bit of a hack
+
+    // 開工就算得出的「CP 不夠把品質做滿」判斷：目標品質換算成 100% 效率加工的次數，相對最大 CP 的比例。
+    // 0.09 落在量測語料的空隙裡（做得滿的配方 ≤0.08、CP 不夠的 ≥0.10）。
+    private const double QualityStarvedUnitsPerCP = 0.09;
+
+    private static bool IsQualityStarved(ExpertSolverSettings cfg, CraftState craft)
+    {
+        var baseQuality = Simulator.BaseQuality(craft);
+        return baseQuality > 0 && craft.StatCP > 0 && (double)QualityTarget(cfg, craft) / baseQuality >= QualityStarvedUnitsPerCP * craft.StatCP;
     }
 
     // 堅信＋一次加成後的急速製作就做完進展 ⇒ 堅信的加成大半用不到，閒靜的內靜層數更值錢。
@@ -266,6 +279,8 @@ public class ExpertSolver : Solver
             rules.Add(("高品質加工前先放快速改革", c => c.QuickInnovationOnGood = false));
         if (cfg.FinishRepairDurability)
             rules.Add(("收尾耐久不夠做完進展時先補", c => c.FinishRepairDurability = false));
+        if (cfg.InnovationWhileBuildingIQ && IsQualityStarved(cfg, craft))
+            rules.Add(("CP不夠做滿品質的配方在累積內靜時放改革", c => c.InnovationWhileBuildingIQ = false));
         if (rules.Count == 0)
             return "";
         if (step.Index == 1)
@@ -424,6 +439,9 @@ public class ExpertSolver : Solver
                     return new(Skills.HeartAndSoul, "mid pre quality: iq");
             }
 
+            if (cfg.InnovationWhileBuildingIQ && craft.CraftExpert && step.InnovationLeft == 0 && availableCP >= Simulator.GetCPCost(step, Skills.Innovation)
+                && IsQualityStarved(cfg, craft) && CU(craft, step, Skills.Innovation))
+                return new(Skills.Innovation, "mid pre quality: innovation while building iq (quality-starved recipe)");
             // just use prudent
             if (step.Durability > Simulator.GetDurabilityCost(step, Skills.PrudentTouch) && Simulator.CanUseAction(craft, step, Skills.PrudentTouch))
                 return new(Skills.PrudentTouch, "mid pre quality: iq");

@@ -109,12 +109,15 @@ internal class ListEditor : Window, IDisposable
 
     private readonly WorldShoppingView worldShopping = new();
 
+    private readonly NqMaterialCheckView nqCheck;
+
     public ListEditor(int listId)
         : base($"List Editor###{listId}")
     {
         SelectedList = P.Config.NewCraftingLists.First(x => x.ID == listId);
         slotLine = new(() => ListInventorySlots.EditorCrafts(SelectedList));
         prepCard = new(SelectedList, slotLine);
+        nqCheck = new(SelectedList);
         RecipeSelector = new RecipeSelector(SelectedList.ID);
         RecipeSelector.ItemAdded += RefreshTable;
         RecipeSelector.ItemDeleted += RefreshTable;
@@ -571,6 +574,13 @@ internal class ListEditor : Window, IDisposable
                 }
 
                 DrawIngredients();
+                ImGui.EndTabItem();
+            }
+
+            if (ImGui.BeginTabItem("Materials: need HQ?###NqMaterialCheck".Loc()))
+            {
+                if (nqCheck.Draw())
+                    NeedsToRefreshTable = true;
                 ImGui.EndTabItem();
             }
 
@@ -2168,6 +2178,7 @@ internal class ListEditor : Window, IDisposable
     public void Dispose()
     {
         source.Cancel();
+        nqCheck.Dispose();
         RecipeSelector.ItemAdded -= RefreshTable;
         RecipeSelector.ItemDeleted -= RefreshTable;
         RecipeSelector.ItemSkipTriggered -= RefreshTable;

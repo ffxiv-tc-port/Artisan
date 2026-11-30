@@ -234,6 +234,8 @@ public class ExpertSolver : Solver
         }
         if (cfg.PliantImmaculateMend)
             rules.Add(("高效狀態補耐久用巧奪天工", c => c.PliantImmaculateMend = false));
+        if (cfg.PliantRepairBeforeIQ)
+            rules.Add(("內靜10層前高效先半價補耐久", c => c.PliantRepairBeforeIQ = false));
         if (rules.Count == 0)
             return "";
         if (step.Index == 1)
@@ -343,6 +345,11 @@ public class ExpertSolver : Solver
         // 先顧進度時，下面那條在任何狀態都回急速製作，高品質（好兆頭的下一步必定是它）原本就沒拿去疊內靜；
         // 改放必成的集中製作不會搶走 MidAllowIntensive* 想保留給內靜的高品質。
         var allowGoodIntensive = allowIntensive || cfg.MidFinishProgressBeforeQuality && cfg.GoodIntensiveWhenProgressFirst;
+        // 高效的半價補耐久排在高優先進展／內靜之前，否則高效會被免 CP 的高速製作、工匠的絕技用掉。
+        // 奇蹟之材／工匠的絕技生效中不提前：那兩個效果有步數或下一招的時效。
+        if (cfg.PliantRepairBeforeIQ && craft.CraftExpert && step.Condition == Condition.Pliant && !step.MaterialMiracleActive && !step.TrainedPerfectionActive
+            && SolveMidDurabilityPreQuality(cfg, craft, step, availableCP, allowObserveOnLowDura, progressDeficit > 0) is var pliantRepair && pliantRepair != Skills.None)
+            return new(pliantRepair, "mid pre quality: pliant durability first");
         if (progressDeficit > 0 && SolveMidHighPriorityProgress(cfg, craft, step, allowGoodIntensive, cfg.MidFinishProgressBeforeQuality) is var highPrioProgress && highPrioProgress != Skills.None)
             return new(SafeCraftAction(craft, step, highPrioProgress), "mid pre quality: high-prio progress");
         // 高效狀態的半價補耐久比冒進值得;其餘(含 Primed 掌握、不急的補耐久)延後一步。

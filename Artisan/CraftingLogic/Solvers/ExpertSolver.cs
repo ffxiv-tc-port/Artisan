@@ -138,6 +138,20 @@ public class ExpertSolver : Solver
 
     public static Recommendation SolveNextStep(ExpertSolverSettings cfg, CraftState craft, StepState step)
     {
+        var rec = SolveNextStepCore(cfg, craft, step);
+        // 快速改革（專精、每場一次、不推進步數也不換狀態）：高品質／最高品質要放加工又沒有改革時先放。
+        // 比爾格的祝福與工匠的絕技生效中不放：量過前者沒有更好，後者會打斷絕技接改革的那條路。
+        if (cfg.QuickInnovationOnGood && craft.CraftExpert && step.Condition is Condition.Good or Condition.Excellent && step.InnovationLeft == 0 && !step.TrainedPerfectionActive
+            && IsQualityTouch(rec.Action) && CU(craft, step, Skills.QuickInnovation))
+            return new(Skills.QuickInnovation, $"quick innovation before {rec.Action}");
+        return rec;
+    }
+
+    private static bool IsQualityTouch(Skills action) => action is Skills.PrudentTouch or Skills.PreciseTouch or Skills.PreparatoryTouch or Skills.AdvancedTouch
+        or Skills.BasicTouch or Skills.StandardTouch or Skills.RefinedTouch or Skills.TrainedFinesse;
+
+    private static Recommendation SolveNextStepCore(ExpertSolverSettings cfg, CraftState craft, StepState step)
+    {
         // see what we need to finish the craft
         var remainingProgress = craft.CraftProgress - step.Progress;
         var estBasicSynthProgress = Simulator.BaseProgress(craft) * 120 / 100;
@@ -240,6 +254,8 @@ public class ExpertSolver : Solver
             rules.Add(("內靜10層後高效補耐久少留一組加工的CP", c => c.PliantRepairLowerCPReserve = false));
         if (cfg.MuMeTrainedPerfection)
             rules.Add(("堅信期間先放工匠的絕技", c => c.MuMeTrainedPerfection = false));
+        if (cfg.QuickInnovationOnGood && craft.Specialist)
+            rules.Add(("高品質加工前先放快速改革", c => c.QuickInnovationOnGood = false));
         if (rules.Count == 0)
             return "";
         if (step.Index == 1)

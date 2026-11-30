@@ -139,6 +139,31 @@ public static class CraftingProcessor
         return best;
     }
 
+    private static uint _progressOnlyNoticed;
+
+    /// <summary>清單目前這一列要求只做進展（<see cref="CraftingLists.NqProgressOnly"/>）時回只做進展解算器，否則 null。蓋過配方自己指定的解算器。</summary>
+    private static ISolverDefinition.Desc? ProgressOnlyForListRow(CraftState craft)
+    {
+        if (!CraftingLists.NqProgressOnly.ForCurrentListRow(craft))
+            return null;
+
+        foreach (var def in SolverDefinitions)
+        {
+            if (def is not ProgressOnlySolverDefinition)
+                continue;
+            foreach (var f in def.Flavours(craft))
+            {
+                if (_progressOnlyNoticed != craft.RecipeId)
+                {
+                    _progressOnlyNoticed = craft.RecipeId;
+                    Svc.Log.Information($"Artisan: 清單項目 #{craft.RecipeId} 設成簡易製作但這個配方還不能簡易製作，改用一般製作且只做進展（不跑品質、不等 Raphael）。");
+                }
+                return f;
+            }
+        }
+        return null;
+    }
+
     private static void OnCraftStarted(Lumina.Excel.Sheets.Recipe recipe, CraftState craft, StepState initialStep, bool trial)
     {
         Svc.Log.Debug($"[CProc] OnCraftStarted #{recipe.RowId} '{recipe.ItemResult.Value.Name.ToDalamudString()}' (trial={trial}) (cosmic={craft.IsCosmic}) (IQ={craft.InitialQuality}) (PQ={craft.CraftProgress}/{craft.CraftQualityMax})");
@@ -162,7 +187,7 @@ public static class CraftingProcessor
         {
             // if we didn't provide an explicit solver, create one - but make sure if we have manually assigned one, it is actually supported
             var recipeConfig = P.Config.RecipeConfigs.GetValueOrDefault(recipe.RowId);
-            var autoSolver = GetSolverForRecipe(recipeConfig, craft);
+            var autoSolver = (trial ? null : ProgressOnlyForListRow(craft)) ?? GetSolverForRecipe(recipeConfig, craft);
             // 有必要品質的配方：開工前的閘門擋不到的入口（遊戲原生按鈕、接手關閉時）在這裡補判；試作不耗素材，不判。
             if (!trial && RequiredQualityGate.Applies(craft))
             {

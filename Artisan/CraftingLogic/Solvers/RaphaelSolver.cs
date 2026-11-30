@@ -1096,7 +1096,8 @@ namespace Artisan.CraftingLogic.Solvers
 
                     // 臨時解算器生效中就不要自動產生 Raphael 解:那是別的外掛透過 IPC 指定的,
                     // 自動產生會在使用者沒看畫面時把設定檔的解算器解算起來、蓋掉臨時指定的意圖。
-                    if (config.TempSolverType.Length == 0 && liveStats && P.Config.RaphaelSolverConfig.AutoGenerate && !CosmicRaphaelGate.OwnsAutoBuild(config, craft) && CraftingProcessor.GetAvailableSolversForRecipe(craft, true).Any())
+                    // 清單這一列只做進展時也不產生：用不到這份解，求解中又會擋住開工。
+                    if (config.TempSolverType.Length == 0 && liveStats && P.Config.RaphaelSolverConfig.AutoGenerate && !CosmicRaphaelGate.OwnsAutoBuild(config, craft) && !CraftingLists.NqProgressOnly.ForCurrentListRow(craft) && CraftingProcessor.GetAvailableSolversForRecipe(craft, true).Any())
                     {
                         if (!craft.CraftExpert || (craft.CraftExpert && P.Config.RaphaelSolverConfig.GenerateOnExperts))
                             Build(craft, TempConfigs[key]);

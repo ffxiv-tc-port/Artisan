@@ -62,6 +62,7 @@ public class ExpertSolverSettings
     public bool RequiredQualityProgressFirst = true; // low-progress recipes: finish progress before quality
     public bool PliantImmaculateMend = true; // all expert recipes: the pliant repair branch that checks immaculate mend actually uses it
     public bool PliantRepairBeforeIQ = true; // before 10 iq: on pliant, the half-price repair comes before high-priority progress / iq actions (rapid synthesis, trained perfection)
+    public bool PliantRepairLowerCPReserve = true; // after 10 iq: pliant manipulation / master's mend need cp for one fewer half-combo afterwards
 
     public ExpertSolverSettings()
     {
@@ -140,6 +141,7 @@ public class ExpertSolverSettings
         ImGuiComponents.HelpMarker("Required quality means the craft fails below it, so these rules aim at the chance of reaching it rather than average quality. They only apply to expert recipes with required quality.".Loc());
         changed |= ImGui.Checkbox("On ??, repair with ?? when its conditions are met".Loc(Condition.Pliant.ToLocalizedString(), Skills.ImmaculateMend.NameOfAction()), ref PliantImmaculateMend);
         changed |= ImGui.Checkbox("On ?? before ?? has 10 stacks, repair at half price first instead of ?? or ??".Loc(Condition.Pliant.ToLocalizedString(), Buffs.InnerQuiet.NameOfBuff(), Skills.RapidSynthesis.NameOfAction(), Skills.TrainedPerfection.NameOfAction()), ref PliantRepairBeforeIQ);
+        changed |= ImGui.Checkbox("On ?? after ?? has 10 stacks, ?? / ?? keep CP for one fewer half-combo afterwards".Loc(Condition.Pliant.ToLocalizedString(), Buffs.InnerQuiet.NameOfBuff(), Skills.Manipulation.NameOfAction(), Skills.MastersMend.NameOfAction()), ref PliantRepairLowerCPReserve);
         changed |= ImGui.Checkbox("Max out Ishgard Restoration recipes instead of just hitting max breakpoint".Loc(), ref MaxIshgardRecipes);
         ImGuiComponents.HelpMarker("This will try to maximise quality to earn more Skyward points.".Loc());
         changed |= ImGui.Checkbox("Max out Cosmic Exploration recipes instead of hitting third breakpoint".Loc(), ref MaxCosmicRecipes);

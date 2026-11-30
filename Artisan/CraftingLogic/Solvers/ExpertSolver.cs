@@ -236,6 +236,8 @@ public class ExpertSolver : Solver
             rules.Add(("高效狀態補耐久用巧奪天工", c => c.PliantImmaculateMend = false));
         if (cfg.PliantRepairBeforeIQ)
             rules.Add(("內靜10層前高效先半價補耐久", c => c.PliantRepairBeforeIQ = false));
+        if (cfg.PliantRepairLowerCPReserve)
+            rules.Add(("內靜10層後高效補耐久少留一組加工的CP", c => c.PliantRepairLowerCPReserve = false));
         if (rules.Count == 0)
             return "";
         if (step.Index == 1)
@@ -760,9 +762,11 @@ public class ExpertSolver : Solver
         // 條件與 CP 判的都是巧奪天工；PliantImmaculateMend 關掉＝照上游原樣回精修。
         if (effectiveDura + 45 <= craft.CraftDurability && availableCP >= Simulator.GetCPCost(step, Skills.ImmaculateMend) + EstimateCPToUtilizeDurabilityForQuality(effectiveDura, 3) && CU(craft, step, Skills.ImmaculateMend))
             return cfg.PliantImmaculateMend ? Skills.ImmaculateMend : Skills.MastersMend;
-        if (step.ManipulationLeft <= 1 && availableCP >= Simulator.GetCPCost(step, Skills.Manipulation) + EstimateCPToUtilizeDurabilityForQuality(effectiveDura, 4) && CU(craft, step, Skills.Manipulation))
+        // 半價掌握／精修之後要留的 CP 少算一組半套連擊（巧奪天工不變）：只放寬 CP，不放寬耐久溢出（放寬溢出量過是變差）。
+        var reserveHalfCombos = cfg.PliantRepairLowerCPReserve && craft.CraftExpert ? 1 : 0;
+        if (step.ManipulationLeft <= 1 && availableCP >= Simulator.GetCPCost(step, Skills.Manipulation) + EstimateCPToUtilizeDurabilityForQuality(effectiveDura, 4 - reserveHalfCombos) && CU(craft, step, Skills.Manipulation))
             return Skills.Manipulation;
-        if (effectiveDura + 30 <= craft.CraftDurability && availableCP >= Simulator.GetCPCost(step, Skills.MastersMend) + EstimateCPToUtilizeDurabilityForQuality(effectiveDura, 3) && CU(craft, step, Skills.MastersMend))
+        if (effectiveDura + 30 <= craft.CraftDurability && availableCP >= Simulator.GetCPCost(step, Skills.MastersMend) + EstimateCPToUtilizeDurabilityForQuality(effectiveDura, 3 - reserveHalfCombos) && CU(craft, step, Skills.MastersMend))
             return Skills.MastersMend;
         return Skills.None;
     }

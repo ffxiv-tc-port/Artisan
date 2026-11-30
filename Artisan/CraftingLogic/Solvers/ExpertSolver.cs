@@ -95,7 +95,14 @@ public class ExpertSolver : Solver
         if (cfg.MidFinishProgressBeforeQuality || step.Progress >= craft.CraftProgress)
             return SolveNextStep(cfg, craft, step);
 
-        var alt = cfg.ShallowCopy();
+        // 前瞻模擬不套收尾補耐久：兩條路的分數會一起被墊高、改變取捨（量過完成率變差）；實際這一步照樣套。
+        var cur = cfg;
+        if (cfg.FinishRepairDurability)
+        {
+            cur = cfg.ShallowCopy();
+            cur.FinishRepairDurability = false;
+        }
+        var alt = cur.ShallowCopy();
         alt.MidFinishProgressBeforeQuality = true;
 
         double scoreCur = 0, scoreAlt = 0;
@@ -104,13 +111,14 @@ public class ExpertSolver : Solver
             // 兩條路用同一組亂數 ⇒ 比的是策略差異而不是運氣差異(common random numbers)。
             // 種子只由局面決定 ⇒ 同一個局面永遠得到同一個建議,不會每幀跳來跳去。
             var seed = unchecked(step.Index * 7919 + k * 104729 + step.Durability * 31 + step.RemainingCP);
-            scoreCur += RolloutValue(cfg, craft, step, new Random(seed));
+            scoreCur += RolloutValue(cur, craft, step, new Random(seed));
             scoreAlt += RolloutValue(alt, craft, step, new Random(seed));
         }
 
         if (scoreAlt <= scoreCur)
             return SolveNextStep(cfg, craft, step);
 
+        alt.FinishRepairDurability = cfg.FinishRepairDurability;
         var rec = SolveNextStep(alt, craft, step);
         return new(rec.Action, rec.Comment + " (自適應:先顧進度)");
     }
@@ -201,7 +209,7 @@ public class ExpertSolver : Solver
         }
 
         // try to finish the craft
-        return new(SolveFinishProgress(craft, step, step.Quality >= qualityTarget), isMid ? "finish emergency" : "finish");
+        return new(SolveFinishProgress(cfg, craft, step, step.Quality >= qualityTarget), isMid ? "finish emergency" : "finish");
     }
 
     // 堅信＋一次加成後的急速製作就做完進展 ⇒ 堅信的加成大半用不到，閒靜的內靜層數更值錢。
@@ -256,6 +264,8 @@ public class ExpertSolver : Solver
             rules.Add(("堅信期間先放工匠的絕技", c => c.MuMeTrainedPerfection = false));
         if (cfg.QuickInnovationOnGood && craft.Specialist)
             rules.Add(("高品質加工前先放快速改革", c => c.QuickInnovationOnGood = false));
+        if (cfg.FinishRepairDurability)
+            rules.Add(("收尾耐久不夠做完進展時先補", c => c.FinishRepairDurability = false));
         if (rules.Count == 0)
             return "";
         if (step.Index == 1)
@@ -911,7 +921,7 @@ public class ExpertSolver : Solver
         return new(Skills.None, "fq: not enough"); // byregot is not enough
     }
 
-    private static Skills SolveFinishProgress(CraftState craft, StepState step, bool qualityDone)
+    private static Skills SolveFinishProgress(ExpertSolverSettings cfg, CraftState craft, StepState step, bool qualityDone)
     {
         // 品質已達標、一次作業就能完成(耐久允許)時直接收尾:這時任何條件動作(高效掌握、秘訣…)都只是多花一步。
         // 品質未達標時不走這條:高品質的秘訣回來的 CP 可能還夠放一次比爾格。
@@ -950,6 +960,9 @@ public class ExpertSolver : Solver
             // nothing good to use pliant for...
         }
 
+        if (cfg.FinishRepairDurability && craft.CraftExpert && qualityDone && FinishRepairAction(craft, step) is var repair && repair != Skills.None)
+            return repair;
+
         if (step.Condition == Condition.GoodOmen && step.RemainingCP >= Simulator.GetCPCost(step, Skills.Veneration) + 6 && step.VenerationLeft <= 1 && CU(craft, step, Skills.Veneration))
         {
             return Skills.Veneration; // we'll use intensive next...
@@ -986,6 +999,31 @@ public class ExpertSolver : Solver
 
         // just pray
         return Skills.RapidSynthesis;
+    }
+
+    /// 收尾：每次製作都是 180% 的模範（7 CP／10 耐久）或儉約（18 CP／5 耐久），最後一下可以把耐久用到見底；
+    /// 不補做不完、而「補 r 次精修＋最省 CP 的製作組合」的總 CP 付得起時，回精修；否則 None（照原本流程）。
+    private static Skills FinishRepairAction(CraftState craft, StepState step)
+    {
+        var perSynth = Simulator.CalculateProgress(craft, step, Skills.CarefulSynthesis);
+        if (perSynth <= 0 || !CU(craft, step, Skills.MastersMend))
+            return Skills.None;
+        var synths = (craft.CraftProgress - step.Progress + perSynth - 1) / perSynth;
+        var regen = 5 * Math.Min(step.ManipulationLeft, synths - 1);
+        int MinFinishCP(int repairs)
+        {
+            var best = int.MaxValue;
+            for (var prudent = 0; prudent < synths; ++prudent)
+                if (step.Durability + regen + 30 * repairs - 10 * (synths - 1 - prudent) - 5 * prudent > 0)
+                    best = Math.Min(best, 7 * (synths - prudent) + 18 * prudent + Simulator.GetCPCost(step, Skills.MastersMend) * repairs);
+            return best;
+        }
+        if (MinFinishCP(0) <= step.RemainingCP)
+            return Skills.None;
+        for (var repairs = 1; repairs <= 3; ++repairs)
+            if (MinFinishCP(repairs) <= step.RemainingCP)
+                return Skills.MastersMend;
+        return Skills.None;
     }
 
     private static readonly Skills[] FinisherSynths = [Skills.CarefulSynthesis, Skills.BasicSynthesis, Skills.PrudentSynthesis];

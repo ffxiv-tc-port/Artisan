@@ -105,6 +105,8 @@ public class MacroSolver : Solver, ICraftValidator
                 continue;
             }
 
+            action = PrudentSwapWasteNot(step, action);
+
             if (P.Config.SkipMacroStepIfUnable && !Simulator.CanUseAction(craft, step, action))
             {
                 continue;
@@ -151,6 +153,15 @@ public class MacroSolver : Solver, ICraftValidator
     private static bool ActionIsQuality(Skills skill) => skill is Skills.BasicTouch or Skills.StandardTouch or Skills.AdvancedTouch or Skills.HastyTouch or Skills.PreparatoryTouch
         or Skills.PreciseTouch or Skills.PrudentTouch or Skills.TrainedFinesse or Skills.ByregotsBlessing or Skills.GreatStrides or Skills.Innovation or Skills.TouchCombo or Skills.TouchComboRefined
         or Skills.DaringTouch or Skills.RefinedTouch or Skills.QuickInnovation;
+
+    // 儉約還在時遊戲不給放儉約加工／儉約製作（長持續狀態延長了儉約、或前面有步驟被跳過時會發生）。
+    // 換成同效率、儉約下同耐久、CP 更省的普通加工／模範製作；不限專家配方：一般配方的跳步一樣會讓儉約撐到這一步。
+    private static Skills PrudentSwapWasteNot(StepState step, Skills action) => step.WasteNotLeft <= 0 ? action : action switch
+    {
+        Skills.PrudentTouch => Skills.BasicTouch,
+        Skills.PrudentSynthesis => Skills.CarefulSynthesis,
+        _ => action,
+    };
 
     // 觀察／專心致志只在「下一步就是會被跳過的加工」時跟著跳:前者是為了上級加工,後者是為了集中加工且會白耗能工巧匠圖紙。
     // 工匠的絕技、儉約、掌握等照留:跳過的加工不吃它們,效果留給之後的進展步驟。

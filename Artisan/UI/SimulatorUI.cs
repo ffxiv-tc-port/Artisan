@@ -909,7 +909,7 @@ namespace Artisan.UI
 
                 if (validGS == 0)
                 {
-                    ImGuiEx.Text("Please add a gearset for ??".Loc(LuminaSheets.ClassJobSheet[SelectedRecipe.Value.CraftType.RowId + 8].Abbreviation));
+                    ImGuiEx.Text("Please add a gearset for ??".Loc(JobDisplay.Name(SelectedRecipe.Value.CraftType.RowId + 8)));
                     SimGS = null;
                     return;
                 }
@@ -1116,7 +1116,7 @@ namespace Artisan.UI
         {
             var preview = SelectedRecipe is null
                                       ? string.Empty
-                                      : $"{SelectedRecipe?.ItemResult.Value.Name.ToDalamudString().ToString()} ({LuminaSheets.ClassJobSheet[SelectedRecipe.Value.CraftType.RowId + 8].Abbreviation.ToString()})";
+                                      : $"{SelectedRecipe?.ItemResult.Value.Name.ToDalamudString().ToString()} ({JobDisplay.Name(SelectedRecipe.Value.CraftType.RowId + 8)})";
 
             ImGuiEx.Text("Select Recipe".Loc());
             ImGui.SameLine(120f.Scale());
@@ -1139,7 +1139,7 @@ namespace Artisan.UI
                     foreach (var recipe in LuminaSheets.RecipeSheet.Values.Where(x => x.RowId.NameOfRecipeOrThrow().Contains(Search, StringComparison.CurrentCultureIgnoreCase)))
                     {
                         if (!SelectorRows.TryGetValue(recipe.RowId, out var row))
-                            SelectorRows[recipe.RowId] = row = ($"###simRecipe{recipe.RowId}", $"{recipe.RowId.NameOfRecipeOrThrow()} ({LuminaSheets.ClassJobSheet[recipe.CraftType.RowId + 8].Abbreviation.ToString()} {recipe.RecipeLevelTable.Value.ClassJobLevel})");
+                            SelectorRows[recipe.RowId] = row = ($"###simRecipe{recipe.RowId}", $"{recipe.RowId.NameOfRecipeOrThrow()} ({JobDisplay.Name(recipe.CraftType.RowId + 8)} {recipe.RecipeLevelTable.Value.ClassJobLevel})");
                         ImGui.PushID(row.Id);
                         var selected = ImGui.Selectable(row.Label, recipe.RowId == SelectedRecipe?.RowId);
 

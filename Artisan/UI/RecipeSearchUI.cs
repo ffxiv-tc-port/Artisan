@@ -183,9 +183,8 @@ internal static class RecipeSearchUI
         var names = new string[8];
         for (var ct = 0; ct < 8; ct++)
         {
-            var job = LuminaSheets.ClassJobSheet?.GetValueOrDefault((uint)ct + 8);
-            abbr[ct] = job?.Abbreviation.ExtractText() is { Length: > 0 } a ? a : $"#{ct}";
-            names[ct] = job?.Name.ExtractText() ?? abbr[ct];
+            abbr[ct] = JobDisplay.Short((uint)ct + 8);
+            names[ct] = JobDisplay.Name((uint)ct + 8);
         }
 
         return new Index(
@@ -369,7 +368,7 @@ internal static class RecipeSearchUI
         {
             ImGui.SameLine();
             var on = s.CraftTypes.Contains(ct);
-            if (ImGui.Checkbox($"{idx.JobAbbr[ct]}##RecipeSearchJob{ct}", ref on))
+            if (ImGui.Checkbox($"{idx.JobAbbr[ct]}###RecipeSearchJob{ct}", ref on))
             {
                 if (on)
                     s.CraftTypes.Add(ct);
@@ -700,6 +699,8 @@ internal static class RecipeSearchUI
 
         ImGui.TableNextColumn();
         ImGui.TextUnformatted(JobLabel(idx, row));
+        if (row.CraftType < idx.JobName.Length)
+            Tip(idx.JobName[row.CraftType]);
 
         ImGui.TableNextColumn();
         switch (CraftedFor(row.RecipeId))

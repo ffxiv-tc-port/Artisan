@@ -120,7 +120,6 @@ internal sealed class ListPrepCard(NewCraftingList list, ListInventorySlots.Line
     {
         statRows.Clear();
         var recipes = LuminaSheets.RecipeSheet;
-        var jobs = LuminaSheets.ClassJobSheet;
         var snapshot = CrafterStatsSnapshot.Current();
         int shortCount = 0, foodCount = 0, unknownCount = 0, checkedCount = 0;
         var unknownJobs = new SortedSet<string>(StringComparer.Ordinal);
@@ -137,7 +136,7 @@ internal sealed class ListPrepCard(NewCraftingList list, ListInventorySlots.Line
                 checkedCount++;
 
                 var craftType = r.CraftType.RowId;
-                var job = jobs != null && jobs.TryGetValue(craftType + 8, out var cj) ? cj.Abbreviation.ExtractText() : "?";
+                var job = JobDisplay.Name(craftType + 8);
                 var known = snapshot?.IsKnown(craftType) == true;
                 var gear = known ? snapshot!.StatsForCraftType(craftType) : default;
                 var boosted = gear;

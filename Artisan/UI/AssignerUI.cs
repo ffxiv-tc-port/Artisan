@@ -156,7 +156,8 @@ namespace Artisan.UI
                     ImGui.Columns(4, "", false);
                     for (var job = Job.CRP; job <= Job.CUL; ++job)
                     {
-                        ImGui.Checkbox(job.ToString(), ref quickAssignJobs[job - Job.CRP]);
+                        ImGui.Checkbox($"{JobDisplay.Short((uint)job)}###{job}", ref quickAssignJobs[job - Job.CRP]);
+                        ImGuiEx.Tooltip(JobDisplay.Tooltip((uint)job));
                         ImGui.NextColumn();
                     }
                     ImGui.EndListBox();

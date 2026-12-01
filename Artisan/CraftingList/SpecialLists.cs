@@ -64,12 +64,14 @@ namespace Artisan.CraftingLists
                 ImGui.Columns(2, "", false);
                 foreach (var item in JobSelected)
                 {
-                    string jobName = LuminaSheets.ClassJobSheet[item.Key].Abbreviation.ToString().ToUpper();
+                    // 標籤只換顯示：### 後面沿用原本的英文簡稱當 ImGui ID。
+                    string jobId = LuminaSheets.ClassJobSheet[item.Key].Abbreviation.ToString().ToUpper();
                     bool val = item.Value;
-                    if (ImGui.Checkbox(jobName, ref val))
+                    if (ImGui.Checkbox($"{JobDisplay.Short(item.Key)}###{jobId}", ref val))
                     {
                         JobSelected[item.Key] = val;
                     }
+                    ImGuiEx.Tooltip(JobDisplay.Tooltip(item.Key));
                     ImGui.NextColumn();
                 }
 

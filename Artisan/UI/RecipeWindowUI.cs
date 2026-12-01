@@ -278,7 +278,7 @@ namespace Artisan
                             {
                                 if (results >= 24) continue;
                                 if (!SearchHitLabels.TryGetValue(recipe.RowId, out var label))
-                                    SearchHitLabels[recipe.RowId] = label = $"{recipe.RowId.NameOfRecipeOrThrow()} ({(Job)recipe.CraftType.RowId + 8})###{recipe.RowId}";
+                                    SearchHitLabels[recipe.RowId] = label = $"{recipe.RowId.NameOfRecipeOrThrow()} ({JobDisplay.Name(recipe.CraftType.RowId + 8)})###{recipe.RowId}";
                                 var selected = ImGui.Selectable(label);
                                 if (selected)
                                 {

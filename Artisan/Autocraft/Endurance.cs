@@ -152,7 +152,7 @@ namespace Artisan.Autocraft
 
                 ImGuiComponents.HelpMarker("In order to begin Endurance Mode crafting you should first select the recipe in the crafting menu.\nEndurance Mode will automatically repeat the selected recipe similar to Auto-Craft but will factor in food/medicine buffs before doing so.".Loc());
 
-                ImGuiEx.Text("Recipe: ?? ??".Loc(RecipeName, RecipeID != 0 ? $"({LuminaSheets.ClassJobSheet[LuminaSheets.RecipeSheet[RecipeID].CraftType.RowId + 8].Abbreviation})" : ""));
+                ImGuiEx.Text("Recipe: ?? ??".Loc(RecipeName, RecipeID != 0 ? $"({JobDisplay.Name(LuminaSheets.RecipeSheet[RecipeID].CraftType.RowId + 8)})" : ""));
             }
 
             bool repairs = P.Config.Repair;

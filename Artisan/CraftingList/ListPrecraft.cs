@@ -237,7 +237,7 @@ namespace Artisan.CraftingLists
             var need = r.RecipeLevelTable.ValueNullable?.ClassJobLevel ?? byte.MaxValue;
             var lv = CharacterInfo.JobLevel(job);
             if (lv < need)
-                return $"{job} 等級 {lv} 未達配方等級 {need}";
+                return $"{JobDisplay.Name(job)} 等級 {lv} 未達配方等級 {need}";
 
             if (r.SecretRecipeBook.RowId != 0)
             {
@@ -261,7 +261,7 @@ namespace Artisan.CraftingLists
             {
                 var lv = CharacterInfo.JobLevel(job);
                 if (lv < need.Value - 5)
-                    return $"{job} 等級 {lv} 比配方等級 {need.Value} 低超過 5 級";
+                    return $"{JobDisplay.Name(job)} 等級 {lv} 比配方等級 {need.Value} 低超過 5 級";
             }
             return WhyCannotEquipOrSwitch(parent, job, current);
         }
@@ -272,7 +272,7 @@ namespace Artisan.CraftingLists
                 return $"需要裝備 {r.ItemRequired.RowId.NameOfItem()}，但身上、背包、兵裝庫的主手與手部欄都沒有";
 
             if (job != current && !HasGearset(job))
-                return $"沒有 {job} 的套裝";
+                return $"沒有 {JobDisplay.Name(job)} 的套裝";
 
             return null;
         }

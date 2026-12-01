@@ -506,7 +506,7 @@ public unsafe static class PreCrafting
     private static readonly ClassChangeBudget _classChangeBudget = new();
 
     private static TaskResult AbortClassChangeOverBudget(Job job)
-        => AbortClassChange($"換不了 {job} 的套裝（等了約 {ClassChangeBudget.BudgetMs / 1000} 秒職業都沒換過去，試了 {_classChangeBudget.Attempts} 次，遊戲最後一次回傳 {_classChangeBudget.LastResult}）");
+        => AbortClassChange($"換不了 {JobDisplay.Name(job)} 的套裝（等了約 {ClassChangeBudget.BudgetMs / 1000} 秒職業都沒換過去，試了 {_classChangeBudget.Attempts} 次，遊戲最後一次回傳 {_classChangeBudget.LastResult}）");
 
     public static TaskResult TaskClassChange(Job job)
     {
@@ -590,7 +590,7 @@ public unsafe static class PreCrafting
             }
         }
 
-        return AbortClassChange($"找不到 {job} 的套裝");
+        return AbortClassChange($"找不到 {JobDisplay.Name(job)} 的套裝");
     }
 
     public static TaskResult TaskEquipItem(uint ItemId)

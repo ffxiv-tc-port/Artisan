@@ -1141,7 +1141,7 @@ internal class ListEditor : Window, IDisposable
 
         var preview = SelectedRecipe is null
                           ? string.Empty
-                          : $"{SelectedRecipe.Value.ItemResult.Value.Name.ToDalamudString().ToString()} ({LuminaSheets.ClassJobSheet[SelectedRecipe.Value.CraftType.RowId + 8].Abbreviation.ToString()})";
+                          : $"{SelectedRecipe.Value.ItemResult.Value.Name.ToDalamudString().ToString()} ({JobDisplay.Name(SelectedRecipe.Value.CraftType.RowId + 8)})";
 
         if (ImGui.BeginCombo("Select Recipe".Loc(), preview))
         {
@@ -1375,7 +1375,7 @@ internal class ListEditor : Window, IDisposable
                 ImGui.PushID((int)recipe.RowId);
                 if (!RecipeLabels.ContainsKey(recipe.RowId))
                 {
-                    RecipeLabels[recipe.RowId] = $"{recipe.ItemResult.Value.Name.ToDalamudString()} ({LuminaSheets.ClassJobSheet[recipe.CraftType.RowId + 8].Abbreviation} {recipe.RecipeLevelTable.Value.ClassJobLevel})";
+                    RecipeLabels[recipe.RowId] = $"{recipe.ItemResult.Value.Name.ToDalamudString()} ({JobDisplay.Name(recipe.CraftType.RowId + 8)} {recipe.RecipeLevelTable.Value.ClassJobLevel})";
                 }
                 var selected = ImGui.Selectable(RecipeLabels[recipe.RowId], recipe.RowId == SelectedRecipe?.RowId);
 
@@ -1400,7 +1400,7 @@ internal class ListEditor : Window, IDisposable
                     if (!string.IsNullOrEmpty(Search) && !Regex.IsMatch(SearchTextOf(recipe), Search, RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)) continue;
                     if (!RecipeLabels.ContainsKey(recipe.RowId))
                     {
-                        RecipeLabels[recipe.RowId] = $"{recipe.ItemResult.Value.Name.ToDalamudString()} ({LuminaSheets.ClassJobSheet[recipe.CraftType.RowId + 8].Abbreviation} {recipe.RecipeLevelTable.Value.ClassJobLevel})";
+                        RecipeLabels[recipe.RowId] = $"{recipe.ItemResult.Value.Name.ToDalamudString()} ({JobDisplay.Name(recipe.CraftType.RowId + 8)} {recipe.RecipeLevelTable.Value.ClassJobLevel})";
                     }
                     var selected = ImGui.Selectable(RecipeLabels[recipe.RowId], recipe.RowId == SelectedRecipe?.RowId);
 
@@ -1435,7 +1435,7 @@ internal class ListEditor : Window, IDisposable
         {
             jobs.Clear();
             jobs.AddRange(LuminaSheets.RecipeSheet.Values.Where(x => x.ItemResult.RowId == ingredientRecipe.Value.ItemResult.RowId).Select(x => x.CraftType.RowId + 8));
-            string[]? jobstrings = LuminaSheets.ClassJobSheet.Values.Where(x => jobs.Any(y => y == x.RowId)).Select(x => x.Abbreviation.ToString()).ToArray();
+            string[]? jobstrings = LuminaSheets.ClassJobSheet.Values.Where(x => jobs.Any(y => y == x.RowId)).Select(x => JobDisplay.Name(x.RowId)).ToArray();
             return string.Join(", ", jobstrings);
         }
 
@@ -1444,20 +1444,20 @@ internal class ListEditor : Window, IDisposable
         {
             var gatherJobs = LuminaSheets.GatheringPointBaseSheet?.Values.Where(x => x.Item.Any(y => y.RowId == gatheringItem.Value.RowId)).Select(x => x.GatheringType).ToList();
             List<string> tempArray = new();
-            if (gatherJobs!.Any(x => x.Value.RowId is 0 or 1)) tempArray.Add(LuminaSheets.ClassJobSheet[16].Abbreviation.ToString());
-            if (gatherJobs!.Any(x => x.Value.RowId is 2 or 3)) tempArray.Add(LuminaSheets.ClassJobSheet[17].Abbreviation.ToString());
-            if (gatherJobs!.Any(x => x.Value.RowId is 4 or 5)) tempArray.Add(LuminaSheets.ClassJobSheet[18].Abbreviation.ToString());
+            if (gatherJobs!.Any(x => x.Value.RowId is 0 or 1)) tempArray.Add(JobDisplay.Name(16));
+            if (gatherJobs!.Any(x => x.Value.RowId is 2 or 3)) tempArray.Add(JobDisplay.Name(17));
+            if (gatherJobs!.Any(x => x.Value.RowId is 4 or 5)) tempArray.Add(JobDisplay.Name(18));
             return string.Join(", ", tempArray);
         }
 
         // 比 RowId 不解 .Value：表裡若有一列指向不存在的道具，.Value 會擲例外。
         var spearfish = LuminaSheets.SpearfishingItemSheet?.Values.Where(x => x.Item.RowId == itemId).Select(x => (SpearfishingItem?)x).FirstOrDefault();
         if (spearfish != null && spearfish.Value.Item.Value.Name.ToString() == ingredient)
-            return LuminaSheets.ClassJobSheet[18].Abbreviation.ToString();
+            return JobDisplay.Name(18);
 
         var fishSpot = LuminaSheets.FishParameterSheet?.Values.Where(x => x.Item.RowId == itemId).Select(x => (FishParameter?)x).FirstOrDefault();
         if (fishSpot != null)
-            return LuminaSheets.ClassJobSheet[18].Abbreviation.ToString();
+            return JobDisplay.Name(18);
 
         return null;
     }
@@ -1472,7 +1472,7 @@ internal class ListEditor : Window, IDisposable
                 // 不必在展開時每幀解析一萬多個名字。
                 var selectedName = SelectedRecipe.Value.ItemResult.Value.Name.ToDalamudString().ToString();
                 List<uint> craftingJobs = LuminaSheets.recipeLookup![selectedName].Select(x => x.CraftType.Value.RowId + 8).ToList();
-                string[]? jobstrings = LuminaSheets.ClassJobSheet.Values.Where(x => craftingJobs.Any(y => y == x.RowId)).Select(x => x.Abbreviation.ToString()).ToArray();
+                string[]? jobstrings = LuminaSheets.ClassJobSheet.Values.Where(x => craftingJobs.Any(y => y == x.RowId)).Select(x => JobDisplay.Name(x.RowId)).ToArray();
                 craftedBy = string.Join(", ", jobstrings);
                 craftedByJobsCache[selectedItemId] = craftedBy;
             }
@@ -1970,7 +1970,7 @@ internal class ListEditor : Window, IDisposable
 
         if (CountSameResult(matchingRecipes, currentResultId) > 1)
         {
-            var pre = $"{LuminaSheets.ClassJobSheet[recipe.CraftType.RowId + 8].Abbreviation.ToString()}";
+            var pre = JobDisplay.Name(recipe.CraftType.RowId + 8);
             ImGui.TextWrapped("Switch crafted job".Loc());
             ImGuiEx.SetNextItemFullWidth(-30);
             if (ImGui.BeginCombo("###SwitchJobCombo", pre))
@@ -1978,7 +1978,7 @@ internal class ListEditor : Window, IDisposable
                 foreach (var altJob in matchingRecipes)
                 {
                     if (altJob.ItemResult.RowId != currentResultId) continue;
-                    var altJ = $"{LuminaSheets.ClassJobSheet[altJob.CraftType.RowId + 8].Abbreviation.ToString()}";
+                    var altJ = JobDisplay.Name(altJob.CraftType.RowId + 8);
                     // 目前的職業只畫不給點：下面的合併分支會命中項目自己（數量翻倍後把自己刪掉）。
                     if (altJob.RowId == selectedListItem)
                     {

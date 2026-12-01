@@ -52,6 +52,8 @@ public class ExpertSolverSettings
     public bool FinisherBaitGoodByregot = true; // if true, use careful observations to try baiting good byregot
     public bool EmergencyCPBaitGood = false; // if true, we allow spending careful observations to try baiting good for tricks when we really lack cp
     public bool UseMaterialMiracle = false;
+    // 宇宙連續製作任務：中間素材不用最後一次奇蹟之材，留給同任務的成品（判定見 SheetExtensions.MissionChainOf）。
+    public bool SaveMaterialMiracleForFinal = true;
     // 🔴 預設 false = 完全維持現行行為。開啟後每一步會先用模擬器把「照現在的設定走完」與
     //    「先把進度做完再回頭衝品質」兩條路各跑幾次到底,選期望收穫比較高的那條。
     //    為什麼需要寫在 ExpertSolver.SolveAdaptive 的註解裡。
@@ -159,6 +161,8 @@ public class ExpertSolverSettings
         changed |= ImGui.Checkbox("Finisher: use ?? to try baiting ?? ?? for ??".Loc(Skills.CarefulObservation.NameOfAction(), Condition.Good.ToLocalizedString(), ConditionString, Skills.ByregotsBlessing.NameOfAction()), ref FinisherBaitGoodByregot);
         changed |= ImGui.Checkbox("Emergency: use ?? to try baiting ?? ?? for ?? if really low on CP".Loc(Skills.CarefulObservation.NameOfAction(), Condition.Good.ToLocalizedString(), ConditionString, Skills.TricksOfTrade.NameOfAction()), ref EmergencyCPBaitGood);
         changed |= ImGui.Checkbox("Use Material Miracle in Cosmic Exploration".Loc(), ref UseMaterialMiracle);
+        changed |= ImGui.Checkbox("Two-step Cosmic Exploration missions: save the last Material Miracle for the final item instead of the intermediate".Loc(), ref SaveMaterialMiracleForFinal);
+        ImGuiComponents.HelpMarker("For missions that craft an intermediate and then the final item from it. The intermediate rarely misses full quality even without it, while the final item's quality decides the score (or must also be full). Offline measurement: more gold stars and fewer crafts per mission.".Loc());
         if (ImGuiEx.ButtonCtrl("Reset Expert Solver Settings To Default".Loc()))
         {
             P.Config.ExpertSolverConfig = new();

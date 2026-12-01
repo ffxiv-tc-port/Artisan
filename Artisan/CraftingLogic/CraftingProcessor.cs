@@ -35,6 +35,8 @@ public static class CraftingProcessor
     private static Solver? _activeSolver; // solver for current or expected crafting session
     private static uint? _expectedRecipe; // non-null and equal to recipe id if we've requested start of a specific craft (with a specific solver) and are waiting for it to start
     private static Solver.Recommendation _nextRec;
+    // 宇宙連續製作任務這一場：開工時的奇蹟之材次數、這場有沒有用；收工記一行 Information（不是連續製作＝Chain 為 default）。
+    private static (SheetExtensions.MissionChain Chain, uint StartCharges, bool Used) _mmChain;
 
     public static void Setup()
     {
@@ -240,6 +242,7 @@ public static class CraftingProcessor
 
         SolverStarted?.Invoke(recipe, ActiveSolver, craft, initialStep);
 
+        _mmChain = craft.MissionHasMaterialMiracle && !trial ? (recipe.MissionChainOf(), initialStep.MaterialMiracleCharges, false) : default;
         _nextRec = _activeSolver.Solve(craft, initialStep);
         LogGambleNote();
         var shown = Shown(_activeSolver);
@@ -267,11 +270,37 @@ public static class CraftingProcessor
             Svc.Log.Information($"[Raphael 衝滿品質] {why}");
     }
 
+    // Information 級：要使用者回報的診斷（連續製作任務每件一行：奇蹟之材給了哪件、結果品質）。
+    private static void LogMaterialMiracleChain(Lumina.Excel.Sheets.Recipe recipe, CraftState craft, StepState finalStep, bool cancelled)
+    {
+        var (chain, start, used) = _mmChain;
+        _mmChain = default;
+        if (chain == default || !chain.IsIntermediate(recipe.RowId) && !chain.IsFinal(recipe.RowId))
+            return;
+        var cap = craft.QualityCeiling;
+        var full = finalStep.Quality >= cap;
+        var cfg = P.Config.ExpertSolverConfig;
+        string what, result;
+        if (chain.IsIntermediate(recipe.RowId))
+        {
+            what = $"中間素材 {recipe.RowId}：奇蹟之材" + (used ? "用在這件" : start > 0 && cfg.UseMaterialMiracle && cfg.SaveMaterialMiracleForFinal ? "留給後面的成品" : "沒用");
+            result = full ? "滿品質" : "不滿（中間素材必要品質是滿品質＝製作失敗）";
+        }
+        else
+        {
+            what = $"成品 {recipe.RowId}：奇蹟之材" + (used ? "用在這件" : "沒用");
+            result = $"{100.0 * finalStep.Quality / Math.Max(1, cap):F1}%" + (full ? "，滿品質" : "");
+        }
+        Svc.Log.Information($"[MaterialMiracle] 連續製作任務 {chain.MissionId} {what}（開工時剩 {start} 次，解算器 {ActiveSolver.Name}）；結果品質 {finalStep.Quality}/{cap}（{result}）" + (cancelled ? "，已取消" : ""));
+    }
+
     private static void OnCraftAdvanced(Lumina.Excel.Sheets.Recipe recipe, CraftState craft, StepState step)
     {
         Svc.Log.Debug($"[CProc] OnCraftAdvanced #{recipe.RowId} (solver={ActiveSolver.Name}): {step}");
         if (_activeSolver == null)
             return;
+        if (step.PrevComboAction == Skills.MaterialMiracle || step.MaterialMiracleActive)
+            _mmChain.Used = true;
         if (_nextRec.Action != Skills.None && _nextRec.Action != step.PrevComboAction)
             Svc.Log.Warning($"Previous action was different from recommendation: recommended {_nextRec.Action}, used {step.PrevComboAction}");
 
@@ -304,6 +333,7 @@ public static class CraftingProcessor
         if (!cancelled && _nextRec.Action != Skills.None && _nextRec.Action != finalStep.PrevComboAction)
             Svc.Log.Warning($"Previous action was different from recommendation: recommended {_nextRec.Action}, used {finalStep.PrevComboAction}");
 
+        LogMaterialMiracleChain(recipe, craft, finalStep, cancelled);
         SolverFinished?.Invoke(recipe, ActiveSolver, craft, finalStep);
         _activeSolver = null;
         ActiveSolver = new("");

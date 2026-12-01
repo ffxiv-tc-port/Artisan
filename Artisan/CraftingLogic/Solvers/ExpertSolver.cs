@@ -1,4 +1,5 @@
 ﻿using Artisan.CraftingLogic.CraftData;
+using Artisan.RawInformation;
 using Artisan.RawInformation.Character;
 using ECommons.LanguageHelpers;
 using System;
@@ -155,6 +156,13 @@ public class ExpertSolver : Solver
         return rec;
     }
 
+    /// <summary>
+    /// 宇宙連續製作任務的中間素材、剩下的奇蹟之材只剩一次（次數是遊戲給的值）時，不在這件用、留給同任務的成品。
+    /// 為什麼：中間素材不用也很少做不滿，成品用了滿品質率高很多。
+    /// </summary>
+    public static bool SavesMaterialMiracleForFinal(ExpertSolverSettings cfg, CraftState craft, StepState step)
+        => cfg.SaveMaterialMiracleForFinal && step.MaterialMiracleCharges <= 1 && craft.Recipe.MissionChainOf().IsIntermediate(craft.RecipeId);
+
     private static bool IsQualityTouch(Skills action) => action is Skills.PrudentTouch or Skills.PreciseTouch or Skills.PreparatoryTouch or Skills.AdvancedTouch
         or Skills.BasicTouch or Skills.StandardTouch or Skills.RefinedTouch or Skills.TrainedFinesse;
 
@@ -183,7 +191,7 @@ public class ExpertSolver : Solver
         if (step.MuscleMemoryLeft > 0) // mume still active - means we have very little progress and want more progress asap
             return new(SafeCraftAction(craft, step, SolveOpenerMuMe(cfg, craft, step)), "mume");
 
-        if (cfg.UseMaterialMiracle && Simulator.CanUseAction(craft, step, Skills.MaterialMiracle))
+        if (cfg.UseMaterialMiracle && Simulator.CanUseAction(craft, step, Skills.MaterialMiracle) && !SavesMaterialMiracleForFinal(cfg, craft, step))
             return new(Skills.MaterialMiracle);
 
         // see if we can do byregot right now and top up quality

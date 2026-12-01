@@ -333,6 +333,57 @@ namespace Artisan.RawInformation
             }
         }
 
+        /// <summary>宇宙連續製作任務（同一任務先做中間素材、再用它做成品）裡的一組配方；不是回 default。</summary>
+        public readonly record struct MissionChain(uint MissionId, uint IntermediateRecipe, uint FinalRecipe)
+        {
+            public bool IsIntermediate(uint recipeId) => IntermediateRecipe != 0 && recipeId == IntermediateRecipe;
+            public bool IsFinal(uint recipeId) => FinalRecipe != 0 && recipeId == FinalRecipe;
+        }
+
+        private static readonly ConcurrentDictionary<uint, MissionChain> missionChainByRecipe = new();
+
+        /// <summary>
+        /// 這道配方所屬的宇宙任務是不是「中間素材→成品」連續製作，而且品質會影響結果：
+        /// 中間素材的必要品質＝滿品質（不滿＝製作失敗）、成品有必要品質或是按品質計分的收藏品，兩道都是專家配方。
+        /// 只看遊戲資料表；查不到或不符合回 default。依配方 id 記住（資料表行程內不變）；解算器每步都會問。
+        /// </summary>
+        public static MissionChain MissionChainOf(this Recipe recipe)
+        {
+            if (recipe.RowId == 0)
+                return default;
+            if (missionChainByRecipe.TryGetValue(recipe.RowId, out var known))
+                return known;
+            try
+            {
+                var id = recipe.RowId;
+                var missionRec = Svc.Data.GetExcelSheet<WKSMissionRecipe>().FirstOrDefault(r => r.Recipe.Any(x => x.RowId == id));
+                if (missionRec.RowId == 0)
+                    return missionChainByRecipe[id] = default;
+                var recipes = missionRec.Recipe.Where(x => x.RowId != 0 && x.IsValid).Select(x => x.Value).ToList();
+                foreach (var inter in recipes)
+                {
+                    var item = inter.ItemResult.RowId;
+                    var final = recipes.FirstOrDefault(f => f.RowId != inter.RowId && f.Ingredient.Any(i => i.RowId == item));
+                    if (final.RowId == 0 || !inter.IsExpert || !final.IsExpert)
+                        continue;
+                    if (inter.RequiredQuality == 0 || inter.RequiredQuality < global::Artisan.CraftingLogic.Calculations.RecipeMaxQuality(inter))
+                        continue;
+                    if (final.RequiredQuality == 0 && !(final.ItemResult.Value.AlwaysCollectable && final.CollectableMetadataKey == 7))
+                        continue;
+                    if (id != inter.RowId && id != final.RowId)
+                        continue;
+                    var unit = Svc.Data.GetExcelSheet<WKSMissionUnit>().FirstOrDefault(u => u.WKSMissionRecipe.RowId == missionRec.RowId);
+                    return missionChainByRecipe[id] = new MissionChain(unit.RowId, inter.RowId, final.RowId);
+                }
+                return missionChainByRecipe[id] = default;
+            }
+            catch (Exception e)
+            {
+                Svc.Log.Error($"Error in MissionChainOf: {e}");
+                return default;
+            }
+        }
+
         // 配方設定每幀都會問；答案只取決於配方 id 與遊戲資料表（行程內不變），所以依配方 id 記住、不必作廢。
         // 查表擲例外的那一次不記，下次照舊重查並記錯誤。繪製執行緒與背景執行緒都會呼叫。
         private static readonly ConcurrentDictionary<uint, (bool Has, uint Charges)> materialMiracleByRecipe = new();

@@ -638,7 +638,7 @@ namespace Artisan.CraftingLogic.Solvers
         /// 求解參數（<c>solve</c> 之後整串）。<paramref name="backload"/>＝實際有沒有帶 --backload-progress
         /// （品質需求很低時就算設定要後置也不帶）。<paramref name="threads"/> ≤ 0＝不限。<paramref name="quiet"/>＝背景求解，不寫說明行。
         /// </summary>
-        private static string SolveArguments(CraftState craft, RaphaelSolutionConfig config, bool quiet, int threads, out bool backload)
+        internal static string SolveArguments(CraftState craft, RaphaelSolutionConfig config, bool quiet, int threads, out bool backload)
         {
             var manipulation = craft.UnlockedManipulation ? "--manipulation" : "";
             var itemText = RecipeArgs(craft, out var explicitFallback);
@@ -685,7 +685,7 @@ namespace Artisan.CraftingLogic.Solvers
             return $"solve {itemText} {manipulation} --level {craft.StatLevel} --stats {craft.StatCraftsmanship} {craft.StatControl} {craft.StatCP} {extraArgsBuilder} --output-variables ids";
         }
 
-        private static ProcessStartInfo CliStartInfo(string arguments) => new()
+        internal static ProcessStartInfo CliStartInfo(string arguments) => new()
         {
             FileName = Path.Join(Path.GetDirectoryName(Svc.PluginInterface.AssemblyLocation.FullName), "raphael-cli.exe"),
             Arguments = arguments,
@@ -696,7 +696,7 @@ namespace Artisan.CraftingLogic.Solvers
         };
 
         /// <summary>raphael-cli 的 <c>--output-variables ids</c> 輸出 → 快取用的巨集（還沒配 ID）。</summary>
-        private static MacroSolverSettings.Macro NewSolution(string key, CraftState craft, string output, bool backload)
+        internal static MacroSolverSettings.Macro NewSolution(string key, CraftState craft, string output, bool backload)
         {
             var cleansedOutput = output.Replace("[", "").Replace("]", "").Replace("\"", "").Split(", ").Select(x => int.TryParse(x, out int n) ? n : 0);
             return new MacroSolverSettings.Macro()

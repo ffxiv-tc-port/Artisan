@@ -94,6 +94,9 @@ public class MaterialMiracleSolver : Solver, ICraftValidator
             return false;
         if (_usedThisCraft || step.MaterialMiracleActive)
             return false;
+        // 與專家解算器同一條：連續製作任務的中間素材不用最後一次，留給成品。
+        if (ExpertSolver.SavesMaterialMiracleForFinal(P.Config.ExpertSolverConfig, craft, step))
+            return false;
         // 次數與等級由 CanUseAction 把關(實機的次數來自 DutyActionManager,模擬器來自任務資料)。
         if (!Simulator.CanUseAction(craft, step, Skills.MaterialMiracle))
             return false;

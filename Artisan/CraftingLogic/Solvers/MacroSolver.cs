@@ -156,7 +156,7 @@ public class MacroSolver : Solver, ICraftValidator
 
     // 儉約還在時遊戲不給放儉約加工／儉約製作（長持續狀態延長了儉約、或前面有步驟被跳過時會發生）。
     // 換成同效率、儉約下同耐久、CP 更省的普通加工／模範製作；不限專家配方：一般配方的跳步一樣會讓儉約撐到這一步。
-    private static Skills PrudentSwapWasteNot(StepState step, Skills action) => step.WasteNotLeft <= 0 ? action : action switch
+    internal static Skills PrudentSwapWasteNot(StepState step, Skills action) => step.WasteNotLeft <= 0 ? action : action switch
     {
         Skills.PrudentTouch => Skills.BasicTouch,
         Skills.PrudentSynthesis => Skills.CarefulSynthesis,

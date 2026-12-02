@@ -221,7 +221,20 @@ public static class CraftingProcessor
                 ActiveSolver = new("");
                 return;
             }
-            ActiveSolver = new(autoSolver.Name, _activeSolver);
+            var solverName = autoSolver.Name;
+            // 精確型別：只換掉「專家解算器本身」（含 ICE 指定的臨時解算器），不換包著它的其他解算器。Information：要使用者回報的診斷。
+            if (!trial && _activeSolver.GetType() == typeof(Solvers.ExpertSolver))
+            {
+                var plan = RequiredQualityPlan.TryCreate(craft, initialStep, out var planNote);
+                if (planNote.Length > 0)
+                    Svc.Log.Information($"[ExpertSolver] {planNote}");
+                if (plan != null)
+                {
+                    _activeSolver = plan;
+                    solverName = "?? (fixed Raphael plan)".Loc(autoSolver.Name);
+                }
+            }
+            ActiveSolver = new(solverName, _activeSolver);
             // 這場照用快取的解；後置進展下求的解在背景再求一份不後置的，比較好就下一場起換掉。
             if (autoSolver.Def is RaphaelSolverDefintion)
                 ECommons.GenericHelpers.Safe(() => RaphaelCache.TryQueueBackgroundSolve(craft));
@@ -318,6 +331,8 @@ public static class CraftingProcessor
             Svc.Log.Information($"[Raphael 保進展] {rescue}");
         if (shown is Solvers.ExpertSolver && Solvers.ExpertSolver.ExplainRules(P.Config.ExpertSolverConfig, craft, step) is { Length: > 0 } expertWhy)
             Svc.Log.Information($"[ExpertSolver] {expertWhy}");
+        if (_activeSolver is Solvers.RequiredQualityPlanSolver planSolver && planSolver.ConsumeNote() is { Length: > 0 } planWhy)
+            Svc.Log.Information($"[ExpertSolver] {planWhy}");
         Svc.Log.Debug($"Next rec is: {_nextRec.Action}");
         if (Simulator.CannotUseAction(craft, step, _nextRec.Action, out string reason))
             DuoLog.Error($"Unable to use {_nextRec.Action.NameOfAction()}: {reason}");

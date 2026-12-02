@@ -54,6 +54,8 @@ public class ExpertSolverSettings
     public bool UseMaterialMiracle = false;
     // 宇宙連續製作任務：中間素材不用最後一次奇蹟之材，留給同任務的成品（判定見 SheetExtensions.MissionChainOf）。
     public bool SaveMaterialMiracleForFinal = true;
+    // 宇宙連續製作任務的必要品質中間素材：開工前求一份 Raphael 後置進展解，通常狀態做得到必要品質就照它逐步放（見 RequiredQualityPlan）。
+    public bool RequiredQualityIntermediatePlan = true;
     // 🔴 預設 false = 完全維持現行行為。開啟後每一步會先用模擬器把「照現在的設定走完」與
     //    「先把進度做完再回頭衝品質」兩條路各跑幾次到底,選期望收穫比較高的那條。
     //    為什麼需要寫在 ExpertSolver.SolveAdaptive 的註解裡。
@@ -163,6 +165,8 @@ public class ExpertSolverSettings
         changed |= ImGui.Checkbox("Use Material Miracle in Cosmic Exploration".Loc(), ref UseMaterialMiracle);
         changed |= ImGui.Checkbox("Two-step Cosmic Exploration missions: save the last Material Miracle for the final item instead of the intermediate".Loc(), ref SaveMaterialMiracleForFinal);
         ImGuiComponents.HelpMarker("For missions that craft an intermediate and then the final item from it. The intermediate rarely misses full quality even without it, while the final item's quality decides the score (or must also be full). Offline measurement: more gold stars and fewer crafts per mission.".Loc());
+        changed |= ImGui.Checkbox("Two-step Cosmic Exploration missions: craft the intermediate with a fixed Raphael plan that backloads progress".Loc(), ref RequiredQualityIntermediatePlan);
+        ImGuiComponents.HelpMarker("Before the intermediate (required quality) starts, Raphael solves it once with your current stats and progress backloaded. If that plan reaches the required quality with every step on Normal, it is played step by step (steps that can't be used are skipped) and Material Miracle is not used on it. Otherwise, or if the solve isn't ready in time, the Expert Recipe Solver crafts it as before; the log says why.".Loc());
         if (ImGuiEx.ButtonCtrl("Reset Expert Solver Settings To Default".Loc()))
         {
             P.Config.ExpertSolverConfig = new();

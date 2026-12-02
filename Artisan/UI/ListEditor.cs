@@ -1760,10 +1760,10 @@ internal class ListEditor : Window, IDisposable
         }
 
 
-        var windowSize = new Vector2(1024 * ImGuiHelpers.GlobalScale,
-            ImGui.GetTextLineHeightWithSpacing() * 13 + 2 * ImGui.GetFrameHeightWithSpacing());
-        ImGui.SetNextWindowSize(windowSize);
-        ImGui.SetNextWindowPos((ImGui.GetIO().DisplaySize - windowSize) / 2);
+        // 寬度隨字級、高度給 0＝依內文自動（AlwaysAutoResize），「關閉說明」畫在內文之後，不會壓到字。
+        var displaySize = ImGui.GetIO().DisplaySize;
+        ImGui.SetNextWindowSize(new Vector2(MathF.Min(1024f * ImGui.GetFontSize() / 16f, displaySize.X * 0.9f), 0));
+        ImGui.SetNextWindowPos(displaySize / 2, ImGuiCond.Always, new Vector2(0.5f, 0.5f));
 
         using var popup = ImRaii.Popup("HelpPopup",
             ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.Modal);
@@ -1780,7 +1780,7 @@ internal class ListEditor : Window, IDisposable
         ImGui.BulletText("You can extend the functionality of the table by installing the following plugins:\n- Allagan Tools (Enables all retainer features)\n- Item Vendor Lookup\n- Gatherbuddy\n- Monster Loot Hunter".Loc());
         ImGui.BulletText("Tip: Filter on \"Remaining Needed\" and \"Sources\" when gathering to help filter on items missing, along with sorting by gathered zone\nto help reduce travel times.".Loc());
 
-        ImGui.SetCursorPosY(windowSize.Y - ImGui.GetFrameHeight() - ImGui.GetStyle().WindowPadding.Y);
+        ImGui.Spacing();
         if (ImGui.Button("Close Help".Loc(), -Vector2.UnitX))
             ImGui.CloseCurrentPopup();
     }

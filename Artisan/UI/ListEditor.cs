@@ -2479,7 +2479,9 @@ internal class ListFolders : ItemSelector<NewCraftingList>
 
     protected override bool OnDraw(int idx)
     {
-        if (CraftingListUI.Processing && CraftingListUI.selectedList.ID == P.Config.NewCraftingLists[idx].ID)
+        // 下面點選會改 selectedList；EndDisabled 必須照推入當下的判定，不能重算。
+        var rowDisabled = CraftingListUI.Processing && CraftingListUI.selectedList.ID == P.Config.NewCraftingLists[idx].ID;
+        if (rowDisabled)
             ImGui.BeginDisabled();
 
         using var id = ImRaii.PushId(idx);
@@ -2520,7 +2522,7 @@ internal class ListFolders : ItemSelector<NewCraftingList>
             }
         }
 
-        if (CraftingListUI.Processing && CraftingListUI.selectedList.ID == P.Config.NewCraftingLists[idx].ID)
+        if (rowDisabled)
             ImGui.EndDisabled();
 
         return selected;

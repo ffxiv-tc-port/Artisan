@@ -538,6 +538,11 @@ public unsafe class Artisan : IDalamudPlugin
             "builder" => OpenWindow.SpecialList,
             "workshop" => OpenWindow.FCWorkshop,
             "sim" => OpenWindow.Simulator,
+            // 只有不帶參數（與 ClosesMainWindow 同一判準）才回到上次側欄點的分頁；DEBUG 分頁與無效值不採用。
+            _ when string.IsNullOrWhiteSpace(args)
+                   && P.Config.LastMainTab is not (OpenWindow.None or OpenWindow.Debug)
+                   && Enum.IsDefined(P.Config.LastMainTab)
+                => P.Config.LastMainTab,
             _ => OpenWindow.Overview
         };
     }

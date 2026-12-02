@@ -32,6 +32,14 @@ namespace Artisan.UI
         private bool visible = false;
         public OpenWindow OpenWindow { get; set; }
 
+        /// <summary>側欄點選：切換分頁並記成不帶參數的 <c>/artisan</c> 下次要開的分頁。</summary>
+        /// <remarks>刻意不呼叫 Save()：跟著下一次既有存檔寫出即可，沒寫出只是回到總覽。</remarks>
+        private void SelectTab(OpenWindow tab)
+        {
+            OpenWindow = tab;
+            P.Config.LastMainTab = tab;
+        }
+
         public bool Visible
         {
             get { return this.visible; }
@@ -157,62 +165,62 @@ namespace Artisan.UI
 
                         if (ImGui.Selectable("Overview".Loc(), OpenWindow == OpenWindow.Overview))
                         {
-                            OpenWindow = OpenWindow.Overview;
+                            SelectTab(OpenWindow.Overview);
                         }
                         ImGui.Spacing();
                         if (ImGui.Selectable("Settings".Loc(), OpenWindow == OpenWindow.Main))
                         {
-                            OpenWindow = OpenWindow.Main;
+                            SelectTab(OpenWindow.Main);
                         }
                         ImGui.Spacing();
                         if (ImGui.Selectable("Endurance".Loc(), OpenWindow == OpenWindow.Endurance))
                         {
-                            OpenWindow = OpenWindow.Endurance;
+                            SelectTab(OpenWindow.Endurance);
                         }
                         ImGui.Spacing();
                         if (ImGui.Selectable("Macros".Loc(), OpenWindow == OpenWindow.Macro))
                         {
-                            OpenWindow = OpenWindow.Macro;
+                            SelectTab(OpenWindow.Macro);
                         }
                         ImGui.Spacing();
                         if (ImGui.Selectable("Raphael Cache".Loc(), OpenWindow == OpenWindow.RaphaelCache))
                         {
-                            OpenWindow = OpenWindow.RaphaelCache;
+                            SelectTab(OpenWindow.RaphaelCache);
                         }
                         ImGui.Spacing();
                         if (ImGui.Selectable("Recipe Assigner".Loc(), OpenWindow == OpenWindow.Assigner))
                         {
-                            OpenWindow = OpenWindow.Assigner;
+                            SelectTab(OpenWindow.Assigner);
                         }
                         ImGui.Spacing();
                         if (ImGui.Selectable("Crafting Lists".Loc(), OpenWindow == OpenWindow.Lists))
                         {
-                            OpenWindow = OpenWindow.Lists;
+                            SelectTab(OpenWindow.Lists);
                         }
                         ImGui.Spacing();
                         if (ImGui.Selectable("Recipe Search".Loc(), OpenWindow == OpenWindow.RecipeSearch))
                         {
-                            OpenWindow = OpenWindow.RecipeSearch;
+                            SelectTab(OpenWindow.RecipeSearch);
                         }
                         ImGui.Spacing();
                         if (ImGui.Selectable("List Builder".Loc(), OpenWindow == OpenWindow.SpecialList))
                         {
-                            OpenWindow = OpenWindow.SpecialList;
+                            SelectTab(OpenWindow.SpecialList);
                         }
                         ImGui.Spacing();
                         if (ImGui.Selectable("FC Workshops".Loc(), OpenWindow == OpenWindow.FCWorkshop))
                         {
-                            OpenWindow = OpenWindow.FCWorkshop;
+                            SelectTab(OpenWindow.FCWorkshop);
                         }
                         ImGui.Spacing();
                         if (ImGui.Selectable("Simulator".Loc(), OpenWindow == OpenWindow.Simulator))
                         {
-                            OpenWindow = OpenWindow.Simulator;
+                            SelectTab(OpenWindow.Simulator);
                         }
                         ImGui.Spacing();
                         if (ImGui.Selectable("About".Loc(), OpenWindow == OpenWindow.About))
                         {
-                            OpenWindow = OpenWindow.About;
+                            SelectTab(OpenWindow.About);
                         }
 
 

@@ -255,6 +255,9 @@ namespace Artisan
 
         public bool ViewedEnduranceMessage = false;
 
+        /// <summary>使用者上次在主視窗側欄點的分頁；<c>None</c>＝沒有紀錄（不帶參數的 <c>/artisan</c> 開總覽）。</summary>
+        public UI.OpenWindow LastMainTab = UI.OpenWindow.None;
+
         public float SimulatorActionSize = 40f;
         public bool SimulatorHoverMode = true;
         public bool HideRecipeWindowSimulator = false;

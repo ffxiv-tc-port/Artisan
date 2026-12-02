@@ -5,6 +5,7 @@ using Artisan.RawInformation;
 using Artisan.RawInformation.Character;
 using ECommons.DalamudServices;
 using ECommons.ExcelServices;
+using ECommons.LanguageHelpers;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -20,7 +21,7 @@ namespace Artisan.CraftingLogic;
 /// 原本會用專家解算器的這件，改照一份 Raphael 後置進展解逐步放（<see cref="RequiredQualityPlanSolver"/>）。
 /// 契約：解用固定旗標（後置進展；專精才加專心致志與快速改革；不確保可靠度）另外求、只存在這裡（RaphaelSolverCacheV3 的鍵不含求解旗標）。
 /// 全通常狀態做不到必要品質、解不是後置進展、狀態池有最高品質／低品質、現行設定把奇蹟之材用在這件、開工前沒求完或求不出來
-/// ⇒ 照舊用專家解算器，由呼叫端記一行 Information。永遠不擋開工；開工前最多等 <see cref="WaitLimit"/>。除背景求解外只在框架執行緒呼叫。
+/// ⇒ 照舊用專家解算器，由呼叫端記一行 Information、聊天欄說一次（<see cref="NoticeFallbackOnce"/>）。永遠不擋開工；開工前最多等 <see cref="WaitLimit"/>。除背景求解外只在框架執行緒呼叫。
 /// </summary>
 internal static class RequiredQualityPlan
 {
@@ -29,6 +30,11 @@ internal static class RequiredQualityPlan
     private const int EntryLimit = 64;
 
     private enum State { Pending, Ready, Failed }
+
+    internal enum FallbackReason { None, MaterialMiracleOnThis, ConditionPool, NotSolvedInTime, SolveFailed, NotBackloaded, NormalUnfinished, NormalQualityShort }
+
+    /// <summary>退回專家解算器的原因。NormalQuality 只在 NormalQualityShort 有意義（其餘 -1）；Failure 只在 SolveFailed 有值。</summary>
+    internal readonly record struct Fallback(FallbackReason Reason, int NormalQuality = -1, string Failure = "");
 
     private sealed record Entry(State State, Skills[] Steps, string Failure, long StartTick);
 
@@ -93,24 +99,27 @@ internal static class RequiredQualityPlan
 
     /// <summary>
     /// 實機開工那一刻（不含試作），已決定用專家解算器時呼叫：回傳要改用的固定巨集解算器，null＝照舊。
-    /// <paramref name="note"/> 非空＝呼叫端記 Information（不是這類配方時為空）。
+    /// <paramref name="note"/> 非空＝呼叫端記 Information（不是這類配方時為空）；<paramref name="fallback"/> 的 Reason 非 None＝退回了。
     /// </summary>
-    internal static Solver? TryCreate(CraftState craft, StepState initialStep, out string note)
+    internal static Solver? TryCreate(CraftState craft, StepState initialStep, out string note, out Fallback fallback)
     {
         note = "";
+        fallback = new(FallbackReason.None);
         if (!Applies(craft))
             return null;
         var head = $"必要品質中間素材 {craft.RecipeId}";
-        var fallback = $"{head} 照舊用專家解算器：";
+        var back = $"{head} 照舊用專家解算器：";
         var cfg = P.Config.ExpertSolverConfig;
         if (cfg.UseMaterialMiracle && initialStep.MaterialMiracleCharges > 0 && !ExpertSolver.SavesMaterialMiracleForFinal(cfg, craft, initialStep))
         {
-            note = fallback + "現行設定會把奇蹟之材用在這件。";
+            note = back + "現行設定會把奇蹟之材用在這件。";
+            fallback = new(FallbackReason.MaterialMiracleOnThis);
             return null;
         }
         if (!PoolSupported(craft))
         {
-            note = fallback + $"配方狀態池有最高品質或低品質（{craft.ConditionFlags}）。";
+            note = back + $"配方狀態池有最高品質或低品質（{craft.ConditionFlags}）。";
+            fallback = new(FallbackReason.ConditionPool);
             return null;
         }
 
@@ -118,29 +127,47 @@ internal static class RequiredQualityPlan
         if (!Entries.TryGetValue(key, out var entry))
         {
             Start(craft, key);
-            note = Entries.TryGetValue(key, out entry) && entry.State == State.Failed
-                ? fallback + $"Raphael 後置進展解求不出來（{entry.Failure}）。"
-                : fallback + $"開工前沒有這組能力值（{Stats(craft)}）的 Raphael 後置進展解，已送出求解，求完之後的下一件起生效。";
+            if (Entries.TryGetValue(key, out entry) && entry.State == State.Failed)
+            {
+                note = back + $"Raphael 後置進展解求不出來（{entry.Failure}）。";
+                fallback = new(FallbackReason.SolveFailed, Failure: entry.Failure);
+            }
+            else
+            {
+                note = back + $"開工前沒有這組能力值（{Stats(craft)}）的 Raphael 後置進展解，已送出求解，求完之後的下一件起生效。";
+                fallback = new(FallbackReason.NotSolvedInTime);
+            }
             return null;
         }
         switch (entry.State)
         {
             case State.Pending:
-                note = fallback + $"Raphael 後置進展解開工前沒求完（能力值 {Stats(craft)}）。";
+                note = back + $"Raphael 後置進展解開工前沒求完（能力值 {Stats(craft)}）。";
+                fallback = new(FallbackReason.NotSolvedInTime);
                 return null;
             case State.Failed:
-                note = fallback + $"Raphael 後置進展解求不出來（{entry.Failure}）。";
+                note = back + $"Raphael 後置進展解求不出來（{entry.Failure}）。";
+                fallback = new(FallbackReason.SolveFailed, Failure: entry.Failure);
                 return null;
         }
 
         var outcome = RequiredQualityPlanSolver.EvaluateNormal(craft, entry.Steps);
         var required = craft.CraftRequiredQuality;
         if (!outcome.Backloaded)
-            note = fallback + "Raphael 的解不是後置進展（進展開始之後還有品質動作）。";
+        {
+            note = back + "Raphael 的解不是後置進展（進展開始之後還有品質動作）。";
+            fallback = new(FallbackReason.NotBackloaded);
+        }
         else if (!outcome.Done)
-            note = fallback + "Raphael 的解在全通常狀態下做不完。";
+        {
+            note = back + "Raphael 的解在全通常狀態下做不完。";
+            fallback = new(FallbackReason.NormalUnfinished);
+        }
         else if (outcome.Quality < required)
-            note = fallback + $"全通常狀態下最終品質 {outcome.Quality} < 必要品質 {required}（能力值 {Stats(craft)}）。";
+        {
+            note = back + $"全通常狀態下最終品質 {outcome.Quality} < 必要品質 {required}（能力值 {Stats(craft)}）。";
+            fallback = new(FallbackReason.NormalQualityShort, outcome.Quality);
+        }
         else
         {
             note = $"{head} 改走固定巨集（{entry.Steps.Length} 步，全通常最低 {outcome.Quality} ≥ {required}"
@@ -148,6 +175,71 @@ internal static class RequiredQualityPlan
             return new RequiredQualityPlanSolver(entry.Steps);
         }
         return null;
+    }
+
+    // 只在框架執行緒呼叫（開工那一刻）。
+    private static readonly HashSet<string> Noticed = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// 退回時在聊天欄說一次。去重鍵含原因：開工前沒求完只是暫時的，不能把求完之後真正的原因吃掉。
+    /// </summary>
+    internal static void NoticeFallbackOnce(CraftState craft, Fallback fallback)
+    {
+        if (fallback.Reason == FallbackReason.None)
+            return;
+        if (Noticed.Count >= 128)
+            Noticed.Clear();
+        if (Noticed.Add($"{craft.RecipeId}|{Stats(craft)}|{fallback.Reason}"))
+            Svc.Chat.Print($"[Artisan] {FallbackChatText(craft, fallback)}");
+    }
+
+    internal static string FallbackChatText(CraftState craft, Fallback fallback)
+    {
+        var why = fallback.Reason switch
+        {
+            FallbackReason.MaterialMiracleOnThis => "Your settings use Material Miracle on this item.".Loc(),
+            FallbackReason.ConditionPool => "This recipe's conditions include Excellent or Poor.".Loc(),
+            FallbackReason.NotSolvedInTime => "Raphael hadn't finished solving for your current stats (??) when the craft started; once solved, it applies from the next one.".Loc(Stats(craft)),
+            FallbackReason.SolveFailed => "Raphael couldn't solve it (??).".Loc(fallback.Failure),
+            FallbackReason.NotBackloaded => "Raphael's plan still adds quality after progress starts.".Loc(),
+            FallbackReason.NormalUnfinished => "Raphael's plan can't finish the craft with every step on Normal.".Loc(),
+            FallbackReason.NormalQualityShort => ShortfallText(craft, fallback.NormalQuality),
+            _ => "",
+        };
+        return "?? (required-quality intermediate): falling back from the fixed Raphael plan to the Expert Recipe Solver. ??".Loc(RecipeName(craft), why);
+    }
+
+    private static string ShortfallText(CraftState craft, int quality)
+    {
+        var required = craft.CraftRequiredQuality;
+        return ControlForNextBaseQuality(craft) is { } control
+            ? "With every step on Normal the plan reaches quality ??, ?? short of the required ??. Control ?? (now ??) would raise base quality by 1; whether that is enough is only known after the next solve."
+                .Loc(quality, required - quality, required, control, craft.StatControl)
+            : "With every step on Normal the plan reaches quality ??, ?? short of the required ??.".Loc(quality, required - quality, required);
+    }
+
+    /// <summary>基礎品質（<see cref="Simulator.BaseQuality"/>）比現在多 1 的最低加工精度；算不出來回 null。純算術，不求解。</summary>
+    internal static int? ControlForNextBaseQuality(CraftState craft)
+    {
+        if (craft.CraftQualityDivider <= 0)
+            return null;
+        var current = Simulator.BaseQuality(craft);
+        for (var control = craft.StatControl + 1; control <= craft.StatControl + 2000; ++control)
+            if (Simulator.BaseQuality(craft with { StatControl = control }) > current)
+                return control;
+        return null;
+    }
+
+    private static string RecipeName(CraftState craft)
+    {
+        try
+        {
+            return craft.Recipe.ItemResult.ValueNullable?.Name.ExtractText() is { Length: > 0 } name ? name : $"#{craft.RecipeId}";
+        }
+        catch (Exception)
+        {
+            return $"#{craft.RecipeId}";
+        }
     }
 
     private static void Start(CraftState craft, string key)

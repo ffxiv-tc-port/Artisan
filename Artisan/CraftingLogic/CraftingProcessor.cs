@@ -225,9 +225,10 @@ public static class CraftingProcessor
             // 精確型別：只換掉「專家解算器本身」（含 ICE 指定的臨時解算器），不換包著它的其他解算器。Information：要使用者回報的診斷。
             if (!trial && _activeSolver.GetType() == typeof(Solvers.ExpertSolver))
             {
-                var plan = RequiredQualityPlan.TryCreate(craft, initialStep, out var planNote);
+                var plan = RequiredQualityPlan.TryCreate(craft, initialStep, out var planNote, out var planFallback);
                 if (planNote.Length > 0)
                     Svc.Log.Information($"[ExpertSolver] {planNote}");
+                RequiredQualityPlan.NoticeFallbackOnce(craft, planFallback);
                 if (plan != null)
                 {
                     _activeSolver = plan;

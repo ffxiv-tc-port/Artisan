@@ -130,7 +130,8 @@ namespace Artisan.Autocraft
             }
             else
             {
-                if (!CraftingListFunctions.HasItemsForRecipe(RecipeID))
+                var missingIngredients = !CraftingListFunctions.HasItemsForRecipe(RecipeID);
+                if (missingIngredients)
                     ImGui.BeginDisabled();
 
                 if (ImGui.Checkbox("Enable Endurance Mode".Loc(), ref enable))
@@ -138,7 +139,7 @@ namespace Artisan.Autocraft
                     ToggleEndurance(enable);
                 }
 
-                if (!CraftingListFunctions.HasItemsForRecipe(RecipeID))
+                if (missingIngredients)
                 {
                     ImGui.EndDisabled();
 
@@ -175,7 +176,8 @@ namespace Artisan.Autocraft
                     P.Config.Save();
             }
 
-            if (!CharacterInfo.MateriaExtractionUnlocked())
+            var materiaLocked = !CharacterInfo.MateriaExtractionUnlocked();
+            if (materiaLocked)
                 ImGui.BeginDisabled();
 
             bool materia = P.Config.Materia;
@@ -185,7 +187,7 @@ namespace Artisan.Autocraft
                 P.Config.Save();
             }
 
-            if (!CharacterInfo.MateriaExtractionUnlocked())
+            if (materiaLocked)
             {
                 ImGui.EndDisabled();
 

@@ -1114,10 +1114,10 @@ namespace Artisan.UI
 
                 ImGui.OpenPopup("EndurancePopup");
 
-                var windowSize = new Vector2(512 * ImGuiHelpers.GlobalScale,
-                    ImGui.GetTextLineHeightWithSpacing() * 13 + 2 * ImGui.GetFrameHeightWithSpacing() * 2f);
-                ImGui.SetNextWindowSize(windowSize);
-                ImGui.SetNextWindowPos((ImGui.GetIO().DisplaySize - windowSize) / 2);
+                // 寬度隨字級、高度給 0＝依內文自動（AlwaysAutoResize），「Close」畫在內文之後，不會壓到字。
+                var displaySize = ImGui.GetIO().DisplaySize;
+                ImGui.SetNextWindowSize(new Vector2(MathF.Min(512f * ImGui.GetFontSize() / 16f, displaySize.X * 0.9f), 0));
+                ImGui.SetNextWindowPos(displaySize / 2, ImGuiCond.Always, new Vector2(0.5f, 0.5f));
 
                 using var popup = ImRaii.Popup("EndurancePopup",
                     ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.Modal);
@@ -1141,7 +1141,7 @@ namespace Artisan.UI
 
                 ImGui.TextWrapped("This change was made to bring back the very original behaviour of Endurance mode. If you do not care about your ingredient ratio, please make sure to enable Max Quantity Mode.".Loc());
 
-                ImGui.SetCursorPosY(windowSize.Y - ImGui.GetFrameHeight() - ImGui.GetStyle().WindowPadding.Y);
+                ImGui.Spacing();
                 if (ImGui.Button("Close".Loc(), -Vector2.UnitX))
                 {
                     ImGui.CloseCurrentPopup();

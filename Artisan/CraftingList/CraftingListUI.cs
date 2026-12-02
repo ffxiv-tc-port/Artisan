@@ -5,6 +5,7 @@ using Artisan.IPC;
 using Artisan.RawInformation;
 using Artisan.RawInformation.Character;
 using Artisan.UI;
+using Dalamud.Interface;
 using Dalamud.Interface.Colors;
 using Dalamud.Interface.Utility.Raii;
 using ECommons;
@@ -56,13 +57,22 @@ namespace Artisan.CraftingLists
 
         private static bool MonsterLookup => DalamudReflector.TryGetDalamudPlugin("Monster Loot Hunter", out var mlh, false, true);
 
+        /// <summary>清單分頁底部各按鈕的高度：出廠字級 30 px，隨字級等比放大。</summary>
+        internal static float ButtonHeight => 30f * ImGui.GetFontSize() / 16f;
+
+        /// <summary>直排 <paramref name="buttons"/> 顆按鈕＋<paramref name="texts"/> 行單行文字的總高（列與列之間一個 ItemSpacing）。</summary>
+        /// <remarks>無條件進位：BeginChild 會把尺寸截成整數，少 1 px 就會冒出捲軸。</remarks>
+        internal static float StackHeight(int buttons, int texts)
+        {
+            var rows = buttons + texts;
+            return rows == 0 ? 0f : MathF.Ceiling(buttons * ButtonHeight + texts * ImGui.GetTextLineHeight() + (rows - 1) * ImGui.GetStyle().ItemSpacing.Y);
+        }
+
         internal static void Draw()
         {
-            ImGui.TextWrapped(("Crafting lists are a fantastic way to queue up different crafts and have them craft one-by-one. Create a list by importing from Teamcraft using the button at the bottom, or click the '+' icon and give your list a name." +
-                              " You can also right click an item from the game's recipe menu to either add it to a new list if one is not selected, or to create a new list with it as the first item if a list is not selected.").Loc());
-
-            ImGui.Dummy(new Vector2(0, 14f));
-            ImGui.TextWrapped("Left click a list to open the editor. Right click a list to select it without opening the editor.".Loc());
+            ImGui.TextUnformatted("Crafting Lists".Loc());
+            ImGui.SameLine();
+            DrawHelpMarker();
 
             ImGui.Separator();
 
@@ -70,13 +80,45 @@ namespace Artisan.CraftingLists
             ImGui.Spacing();
         }
 
+        // 說明只在滑鼠移上 (?) 時才查譯文，不每幀組字串。
+        private static void DrawHelpMarker()
+        {
+            using (ImRaii.PushFont(UiBuilder.IconFont))
+                ImGui.TextDisabled(FontAwesomeIcon.InfoCircle.ToIconString());
+            if (!ImGui.IsItemHovered())
+                return;
+
+            using var tooltip = ImRaii.Tooltip();
+            ImGui.PushTextWrapPos(ImGui.GetFontSize() * 35f);
+            ImGui.TextUnformatted(("Crafting lists are a fantastic way to queue up different crafts and have them craft one-by-one. Create a list by importing from Teamcraft using the button at the bottom, or click the '+' icon and give your list a name." +
+                              " You can also right click an item from the game's recipe menu to either add it to a new list if one is not selected, or to create a new list with it as the first item if a list is not selected.").Loc());
+            ImGui.Spacing();
+            ImGui.TextUnformatted("Left click a list to open the editor. Right click a list to select it without opening the editor.".Loc());
+            ImGui.PopTextWrapPos();
+        }
+
         private static void DrawListOptions()
         {
-            ImGui.BeginChild("ListsSelector", new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetContentRegionAvail().Y - 200f));
+            // 底部兩區照這一幀要畫的列數算高度，清單區拿剩下的；三個間距＝兩個 child 之後各一、Draw() 結尾的 Spacing 一個。
+            // 選取改變的那一幀，底部列數可能和畫出來的差一列（下一幀就對齊），只影響那一幀有沒有捲軸。
+            var hasList = selectedList.ID != 0;
+            var aTools = RetainerInfo.ATools;
+            var aToolsInstalled = RetainerInfo.AToolsInstalled;
+            var aToolsEnabled = RetainerInfo.AToolsEnabled;
+            var buttonsHeight = hasList
+                ? StackHeight(aTools ? 3 : 2, !aTools && (!aToolsInstalled || !aToolsEnabled) ? 1 : 0)
+                : StackHeight(1, 1);
+            var teamcraftHeight = Teamcraft.SectionHeight(hasList);
+            var spacing = ImGui.GetStyle().ItemSpacing.Y;
+            var listHeight = MathF.Max(ImGui.GetContentRegionAvail().Y - buttonsHeight - teamcraftHeight - 3 * spacing,
+                                       ImGui.GetFrameHeightWithSpacing() * 3);
+            var buttonHeight = ButtonHeight;
+
+            ImGui.BeginChild("ListsSelector", new Vector2(ImGui.GetContentRegionAvail().X, listHeight));
             ListsUI.Draw(ImGui.GetContentRegionAvail().X);
             ImGui.EndChild();
 
-            ImGui.BeginChild("ListButtons", new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetContentRegionAvail().Y - 95f));
+            ImGui.BeginChild("ListButtons", new Vector2(ImGui.GetContentRegionAvail().X, buttonsHeight));
             if (selectedList.ID != 0)
             {
                 // 按「開始」會在中間把 Processing 設成 true；EndDisabled 必須照推入當下的判定，不能重算。
@@ -84,16 +126,16 @@ namespace Artisan.CraftingLists
                 if (listButtonsDisabled)
                     ImGui.BeginDisabled();
 
-                if (ImGui.Button("Start Crafting List".Loc(), new Vector2(ImGui.GetContentRegionAvail().X, 30)))
+                if (ImGui.Button("Start Crafting List".Loc(), new Vector2(ImGui.GetContentRegionAvail().X, buttonHeight)))
                 {
                     StartList();
                 }
 
-                if (RetainerInfo.ATools)
+                if (aTools)
                 {
                     if (RetainerInfo.TM.IsBusy)
                     {
-                        if (ImGui.Button("Abort Collecting From Retainer".Loc(), new Vector2(ImGui.GetContentRegionAvail().X, 30)))
+                        if (ImGui.Button("Abort Collecting From Retainer".Loc(), new Vector2(ImGui.GetContentRegionAvail().X, buttonHeight)))
                         {
                             RetainerInfo.AbortRestock("按下了「中止從僱員取回」");
                         }
@@ -103,7 +145,7 @@ namespace Artisan.CraftingLists
                         bool disable = !Player.Available ? false : RetainerInfo.GetReachableRetainerBell() == null;
                         using (ImRaii.Disabled(disable))
                         {
-                            if (ImGui.Button("Restock Inventory From Retainers".Loc(), new Vector2(ImGui.GetContentRegionAvail().X, 30)))
+                            if (ImGui.Button("Restock Inventory From Retainers".Loc(), new Vector2(ImGui.GetContentRegionAvail().X, buttonHeight)))
                             {
                                 Task.Run(() => RetainerInfo.RestockFromRetainers(selectedList));
                             }
@@ -112,10 +154,10 @@ namespace Artisan.CraftingLists
                 }
                 else
                 {
-                    if (!RetainerInfo.AToolsInstalled)
+                    if (!aToolsInstalled)
                         ImGuiEx.TextCentered(ImGuiColors.DalamudYellow, "Please install Allagan Tools for retainer features.".Loc());
 
-                    if (RetainerInfo.AToolsInstalled && !RetainerInfo.AToolsEnabled)
+                    if (aToolsInstalled && !aToolsEnabled)
                         ImGuiEx.TextCentered(ImGuiColors.DalamudYellow, "Please enable Allagan Tools for retainer features.".Loc());
                 }
 
@@ -123,8 +165,12 @@ namespace Artisan.CraftingLists
                 if (listButtonsDisabled)
                     ImGui.EndDisabled();
             }
+            else
+            {
+                ImGuiEx.TextCentered(ImGuiColors.DalamudGrey, "Left click: open editor. Right click: select only.".Loc());
+            }
 
-            if (ImGui.Button("Import List From Clipboard (Artisan Export)".Loc(), new Vector2(ImGui.GetContentRegionAvail().X, 30)))
+            if (ImGui.Button("Import List From Clipboard (Artisan Export)".Loc(), new Vector2(ImGui.GetContentRegionAvail().X, buttonHeight)))
             {
                 try
                 {
@@ -154,7 +200,7 @@ namespace Artisan.CraftingLists
 
             ImGui.EndChild();
 
-            ImGui.BeginChild("TeamCraftSection", new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetContentRegionAvail().Y - 5f), false);
+            ImGui.BeginChild("TeamCraftSection", new Vector2(ImGui.GetContentRegionAvail().X, teamcraftHeight), false);
             Teamcraft.DrawTeamCraftListButtons();
             ImGui.EndChild();
         }

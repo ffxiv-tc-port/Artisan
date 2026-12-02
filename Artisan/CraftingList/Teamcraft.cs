@@ -45,25 +45,29 @@ namespace Artisan.CraftingLists
             return true;
         }
 
+        /// <summary><see cref="DrawTeamCraftListButtons"/> 要畫的高度：標題一行＋匯入，有選清單再加匯出、合併。</summary>
+        internal static float SectionHeight(bool hasList) => CraftingListUI.StackHeight(hasList ? 3 : 1, 1);
+
         internal static void DrawTeamCraftListButtons()
         {
+            var buttonHeight = CraftingListUI.ButtonHeight;
             string labelText = "Teamcraft Lists".Loc();
             var labelLength = ImGui.CalcTextSize(labelText);
             ImGui.SetCursorPosX((ImGui.GetContentRegionMax().X - labelLength.X) * 0.5f);
             ImGui.TextColored(ImGuiColors.ParsedGreen, labelText);
-            if (IconButtons.IconTextButton(Dalamud.Interface.FontAwesomeIcon.Download, "Import".Loc(), new Vector2(ImGui.GetContentRegionAvail().X, 30)))
+            if (IconButtons.IconTextButton(Dalamud.Interface.FontAwesomeIcon.Download, "Import".Loc(), new Vector2(ImGui.GetContentRegionAvail().X, buttonHeight)))
             {
                 openImportWindow = true;
             }
             OpenTeamcraftImportWindow();
             if (CraftingListUI.selectedList.ID != 0)
             {
-                if (IconButtons.IconTextButton(Dalamud.Interface.FontAwesomeIcon.Upload, "Export".Loc(), new Vector2(ImGui.GetContentRegionAvail().X, 30), true))
+                if (IconButtons.IconTextButton(Dalamud.Interface.FontAwesomeIcon.Upload, "Export".Loc(), new Vector2(ImGui.GetContentRegionAvail().X, buttonHeight), true))
                 {
                     ExportSelectedListToTC();
                 }
 
-                if (IconButtons.IconTextButton(Dalamud.Interface.FontAwesomeIcon.Paste, "Merge List From Clipboard (Teamcraft Export/Link)".Loc(), new Vector2(ImGui.GetContentRegionAvail().X, 30), true))
+                if (IconButtons.IconTextButton(Dalamud.Interface.FontAwesomeIcon.Paste, "Merge List From Clipboard (Teamcraft Export/Link)".Loc(), new Vector2(ImGui.GetContentRegionAvail().X, buttonHeight), true))
                 {
                     MergeClipboardIntoSelectedList();
                 }

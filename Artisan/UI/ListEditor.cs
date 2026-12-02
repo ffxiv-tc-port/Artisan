@@ -1174,7 +1174,8 @@ internal class ListEditor : Window, IDisposable
             ImGui.InputInt("###TimesToAdd", ref timesToAdd, 1, 5);
             ImGui.PushItemWidth(-1f);
 
-            if (timesToAdd < 1)
+            var addDisabled = timesToAdd < 1;
+            if (addDisabled)
                 ImGui.BeginDisabled();
 
             if (ImGui.Button("Add to List".Loc(), new Vector2(ImGui.GetContentRegionAvail().X / 2, 30)))
@@ -1211,7 +1212,7 @@ internal class ListEditor : Window, IDisposable
                     timesToAdd = 1;
             }
 
-            if (timesToAdd < 1)
+            if (addDisabled)
                 ImGui.EndDisabled();
 
             ImGui.Checkbox("Remove all unnecessary subcrafts after adding".Loc(), ref TidyAfter);
@@ -1847,7 +1848,8 @@ internal class ListEditor : Window, IDisposable
             ImGui.Unindent();
         }
 
-        if (!RawInformation.Character.CharacterInfo.MateriaExtractionUnlocked())
+        var materiaLocked = !RawInformation.Character.CharacterInfo.MateriaExtractionUnlocked();
+        if (materiaLocked)
             ImGui.BeginDisabled();
 
         var materia = SelectedList.Materia;
@@ -1857,7 +1859,7 @@ internal class ListEditor : Window, IDisposable
             P.Config.Save();
         }
 
-        if (!RawInformation.Character.CharacterInfo.MateriaExtractionUnlocked())
+        if (materiaLocked)
         {
             ImGui.EndDisabled();
 

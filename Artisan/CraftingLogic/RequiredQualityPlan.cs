@@ -23,7 +23,7 @@ namespace Artisan.CraftingLogic;
 /// 全通常狀態做不到必要品質、解不是後置進展、狀態池有最高品質／低品質、現行設定把奇蹟之材用在這件、開工前沒求完或求不出來
 /// ⇒ 照舊用專家解算器，由呼叫端記一行 Information、聊天欄說一次（<see cref="NoticeFallbackOnce"/>）；只差一次高品質加工補得回來的（RequiredQualityPlanAdaptOnGood）改走臨場調整模式。永遠不擋開工；開工前最多等 <see cref="WaitLimit"/>。除背景求解外只在框架執行緒呼叫。
 /// </summary>
-internal static class RequiredQualityPlan
+internal static partial class RequiredQualityPlan
 {
     // 實機 raphael-cli 單次約 7～10 秒；限時任務只在這組能力值第一次遇到時等。
     internal static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(30);
@@ -66,6 +66,7 @@ internal static class RequiredQualityPlan
     /// </summary>
     internal static bool CheckBeforeStart(uint recipeId)
     {
+        PrefetchFinalForTarget(recipeId);
         var cfg = P.Config.ExpertSolverConfig;
         if (!cfg.RequiredQualityIntermediatePlan || recipeId == 0 || LuminaSheets.RecipeSheet == null
             || !LuminaSheets.RecipeSheet.TryGetValue(recipeId, out var recipe)
@@ -283,13 +284,14 @@ internal static class RequiredQualityPlan
         var start = Environment.TickCount64;
         Entries[key] = new(State.Pending, [], "", start);
         var timeout = TimeSpan.FromMinutes(Math.Max(1, P.Config.RaphaelSolverConfig.TimeOutMins));
-        Task.Run(() => Solve(key, craft, args, timeout, start));
+        var label = craft.Recipe.MissionChainOf().IsFinal(craft.RecipeId) ? "連續製作任務成品" : "必要品質中間素材";
+        Task.Run(() => Solve(key, craft, args, timeout, start, label));
     }
 
     private static Entry Failed(string why) => new(State.Failed, [], why, Environment.TickCount64);
 
     // 背景執行緒：不讀 P.Config，例外一律收成失敗。
-    private static void Solve(string key, CraftState craft, string args, TimeSpan timeout, long start)
+    private static void Solve(string key, CraftState craft, string args, TimeSpan timeout, long start, string label)
     {
         Entry result;
         try
@@ -333,7 +335,7 @@ internal static class RequiredQualityPlan
         Entries[key] = result;
         if (!Shutdown.IsCancellationRequested)
             Svc.Log.Information(result.State == State.Ready
-                ? $"[ExpertSolver] 必要品質中間素材 {craft.RecipeId} 的 Raphael 後置進展解求完：{result.Steps.Length} 步，{(Environment.TickCount64 - start) / 1000.0:0.0} 秒（能力值 {Stats(craft)}）。"
-                : $"[ExpertSolver] 必要品質中間素材 {craft.RecipeId} 的 Raphael 後置進展解求不出來：{result.Failure}（能力值 {Stats(craft)}）。");
+                ? $"[ExpertSolver] {label} {craft.RecipeId} 的 Raphael 後置進展解求完：{result.Steps.Length} 步，{(Environment.TickCount64 - start) / 1000.0:0.0} 秒（能力值 {Stats(craft)}）。"
+                : $"[ExpertSolver] {label} {craft.RecipeId} 的 Raphael 後置進展解求不出來：{result.Failure}（能力值 {Stats(craft)}）。");
     }
 }

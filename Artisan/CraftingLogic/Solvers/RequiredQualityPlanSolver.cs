@@ -18,6 +18,7 @@ public sealed class RequiredQualityPlanSolver : Solver
 
     private Skills[] _plan;
     private readonly int _adaptTo;
+    private readonly string _label = "必要品質中間素材";
     private int _next;
     private bool _exhausted;
     private bool _notePending;
@@ -31,6 +32,9 @@ public sealed class RequiredQualityPlanSolver : Solver
         _plan = (Skills[])plan.Clone();
         _adaptTo = adaptToQuality;
     }
+
+    /// <summary>同上；<paramref name="label"/> 只換臨場調整說明的開頭（例：連續製作任務成品）。</summary>
+    public RequiredQualityPlanSolver(Skills[] plan, int adaptToQuality, string label) : this(plan, adaptToQuality) => _label = label;
 
     public override Recommendation Solve(CraftState craft, StepState step)
     {
@@ -147,7 +151,7 @@ public sealed class RequiredQualityPlanSolver : Solver
 
     private void AddNote(CraftState craft, StepState step, string what)
     {
-        var line = $"必要品質中間素材 {craft.RecipeId} 臨場調整（第 {step.Index} 步，品質 {step.Quality}/{_adaptTo}）：{what}。";
+        var line = $"{_label} {craft.RecipeId} 臨場調整（第 {step.Index} 步，品質 {step.Quality}/{_adaptTo}）：{what}。";
         _adjustNote = _adjustNote.Length == 0 ? line : _adjustNote + " " + line;
     }
 

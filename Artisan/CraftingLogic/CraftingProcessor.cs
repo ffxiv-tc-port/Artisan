@@ -234,7 +234,22 @@ public static class CraftingProcessor
                     _activeSolver = plan;
                     solverName = "?? (fixed Raphael plan)".Loc(autoSolver.Name);
                 }
+                else
+                {
+                    var targeted = RequiredQualityPlan.TryCreateForQualityTarget(craft, initialStep, out var targetNote, out var targetPercent);
+                    if (targetNote.Length > 0)
+                        Svc.Log.Information($"[ExpertSolver] {targetNote}");
+                    if (targeted != null)
+                    {
+                        _activeSolver = targeted;
+                        solverName = targeted is Solvers.RequiredQualityPlanSolver
+                            ? "?? (fixed Raphael plan)".Loc(autoSolver.Name)
+                            : "?? (quality target ??%)".Loc(autoSolver.Name, targetPercent);
+                    }
+                }
             }
+            else if (!trial && RequiredQualityPlan.DescribeIgnoredQualityTarget(craft, autoSolver.Name) is { Length: > 0 } ignoredTarget)
+                Svc.Log.Information($"[ExpertSolver] {ignoredTarget}");
             ActiveSolver = new(solverName, _activeSolver);
             // 這場照用快取的解；後置進展下求的解在背景再求一份不後置的，比較好就下一場起換掉。
             if (autoSolver.Def is RaphaelSolverDefintion)
@@ -266,7 +281,7 @@ public static class CraftingProcessor
         // Information 級:要使用者回報的診斷。
         if (shown is Solvers.MaterialMiracleSolver mmSolver && mmSolver.ConsumeGateExplanation() is { Length: > 0 } mmWhy)
             Svc.Log.Information($"[MaterialMiracle] {mmWhy}");
-        if (shown is Solvers.ExpertSolver && Solvers.ExpertSolver.ExplainRules(P.Config.ExpertSolverConfig, craft, initialStep) is { Length: > 0 } expertWhy)
+        if (shown is Solvers.ExpertSolver and not Solvers.QualityTargetExpertSolver && Solvers.ExpertSolver.ExplainRules(P.Config.ExpertSolverConfig, craft, initialStep) is { Length: > 0 } expertWhy)
             Svc.Log.Information($"[ExpertSolver] {expertWhy}");
         if (_activeSolver is Solvers.RequiredQualityPlanSolver startPlan && startPlan.ConsumeAdjustment() is { Length: > 0 } startAdjust)
             Svc.Log.Information($"[ExpertSolver] {startAdjust}");
@@ -332,7 +347,7 @@ public static class CraftingProcessor
             Svc.Log.Information($"[MaterialMiracle] {mmWhy}");
         if (shown is Solvers.MaterialMiracleSolver { Inner: Solvers.OpportunisticSolver opp } && opp.ConsumeRescueNote() is { Length: > 0 } rescue)
             Svc.Log.Information($"[Raphael 保進展] {rescue}");
-        if (shown is Solvers.ExpertSolver && Solvers.ExpertSolver.ExplainRules(P.Config.ExpertSolverConfig, craft, step) is { Length: > 0 } expertWhy)
+        if (shown is Solvers.ExpertSolver and not Solvers.QualityTargetExpertSolver && Solvers.ExpertSolver.ExplainRules(P.Config.ExpertSolverConfig, craft, step) is { Length: > 0 } expertWhy)
             Svc.Log.Information($"[ExpertSolver] {expertWhy}");
         if (_activeSolver is Solvers.RequiredQualityPlanSolver planSolver && planSolver.ConsumeNote() is { Length: > 0 } planWhy)
             Svc.Log.Information($"[ExpertSolver] {planWhy}");

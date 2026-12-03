@@ -68,9 +68,12 @@ public class ExpertSolver : Solver
     //    SolveAdaptive 就是靠這個性質才敢在每一步把整段製作重跑好幾次 —— 不需要複製任何狀態。
     //    (對照:StandardSolver 有 6 個 once-only 布林,同樣的做法在它身上會得到錯的模擬結果。)
     //    ⚠️ 要加實例欄位之前先想清楚會不會破壞這件事。
-    public override Recommendation Solve(CraftState craft, StepState step)
+    public override Recommendation Solve(CraftState craft, StepState step) => SolveWith(P.Config.ExpertSolverConfig, craft, step);
+
+    /// <summary>同 <see cref="Solve"/>，但從給定的設定出發（仍先過 <see cref="EffectiveConfig"/>）。</summary>
+    public static Recommendation SolveWith(ExpertSolverSettings userCfg, CraftState craft, StepState step)
     {
-        var cfg = EffectiveConfig(P.Config.ExpertSolverConfig, craft);
+        var cfg = EffectiveConfig(userCfg, craft);
         // craft.CraftExpert 這個閘門不是裝飾:StandardSolver 每一步都會呼叫一次 ExpertSolver.Solve
         // 當作奇蹟之材的 fallback,沒有這道閘門的話所有一般製作都要付前瞻模擬的成本。
         return cfg.AdaptiveProgressPriority && craft.CraftExpert

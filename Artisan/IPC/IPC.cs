@@ -71,6 +71,8 @@ namespace Artisan.IPC
             Svc.PluginInterface.GetIpcProvider<uint, uint, bool, bool>("Artisan.SetTemporaryPotion").RegisterFunc(SetTemporaryPotion);
             Svc.PluginInterface.GetIpcProvider<uint, object>("Artisan.ClearTemporaryRecipeSettings").RegisterAction(ClearTemporaryRecipeSettings);
             Svc.PluginInterface.GetIpcProvider<object>("Artisan.ClearAllTemporarySettings").RegisterAction(ClearAllTemporarySettings);
+            // 新端點（不改既有端點的型別）：宇宙連續製作任務成品的臨時品質目標（%），由 ClearTemporaryRecipeSettings 一併清掉。
+            Svc.PluginInterface.GetIpcProvider<uint, int, bool>("Artisan.SetTemporaryQualityTarget").RegisterFunc(SetTemporaryQualityTarget);
             Svc.PluginInterface.GetIpcProvider<uint, string[]>("Artisan.GetAvailableSolvers").RegisterFunc(GetAvailableSolvers);
             Svc.PluginInterface.GetIpcProvider<bool, uint[]>("Artisan.GetAvailableFood").RegisterFunc(GetAvailableFood);
             Svc.PluginInterface.GetIpcProvider<bool, uint[]>("Artisan.GetAvailablePots").RegisterFunc(GetAvailablePots);
@@ -102,6 +104,7 @@ namespace Artisan.IPC
             Svc.PluginInterface.GetIpcProvider<uint, uint, bool, bool>("Artisan.SetTemporaryPotion").UnregisterFunc();
             Svc.PluginInterface.GetIpcProvider<uint, object>("Artisan.ClearTemporaryRecipeSettings").UnregisterAction();
             Svc.PluginInterface.GetIpcProvider<object>("Artisan.ClearAllTemporarySettings").UnregisterAction();
+            Svc.PluginInterface.GetIpcProvider<uint, int, bool>("Artisan.SetTemporaryQualityTarget").UnregisterFunc();
             Svc.PluginInterface.GetIpcProvider<uint, string[]>("Artisan.GetAvailableSolvers").UnregisterFunc();
             Svc.PluginInterface.GetIpcProvider<bool, uint[]>("Artisan.GetAvailableFood").UnregisterFunc();
             Svc.PluginInterface.GetIpcProvider<bool, uint[]>("Artisan.GetAvailablePots").UnregisterFunc();
@@ -396,14 +399,34 @@ namespace Artisan.IPC
         }
 
         private static void ClearTemporaryRecipeSettings(uint recipeId)
-            => IpcFrameworkGate.Run("Artisan.ClearTemporaryRecipeSettings", () =>
+        {
+            TemporaryQualityTarget.Clear(recipeId);
+            IpcFrameworkGate.Run("Artisan.ClearTemporaryRecipeSettings", () =>
             {
                 if (P.Config.RecipeConfigs.TryGetValue(recipeId, out var config))
                     config.ClearTemporaryOverrides();
             });
+        }
 
         private static void ClearAllTemporarySettings()
-            => IpcFrameworkGate.Run("Artisan.ClearAllTemporarySettings", ClearAllTemporarySettingsCore);
+        {
+            TemporaryQualityTarget.ClearAll();
+            IpcFrameworkGate.Run("Artisan.ClearAllTemporarySettings", ClearAllTemporarySettingsCore);
+        }
+
+        /// <summary>
+        /// 宇宙連續製作任務成品「品質 ≥ <paramref name="minQualityPercent"/>%」的臨時目標（1～99 設定；0 或 100 清除）。
+        /// 只活在記憶體；套不套用在開工那一刻判（<see cref="RequiredQualityPlan.TryCreateForQualityTarget"/>）。
+        /// 任何執行緒都可呼叫：只鎖字典，不經框架閘門、不碰 TaskManager／EzThrottler。false＝參數不合法。
+        /// </summary>
+        private static bool SetTemporaryQualityTarget(uint recipeId, int minQualityPercent)
+        {
+            var ok = TemporaryQualityTarget.Set(recipeId, minQualityPercent);
+            PluginLog.Information(ok
+                ? $"[Artisan IPC] SetTemporaryQualityTarget：配方 {recipeId} 品質目標 {(minQualityPercent is 0 or 100 ? "清除" : $"≥{minQualityPercent}%")}（只在記憶體）。"
+                : $"[Artisan IPC] SetTemporaryQualityTarget：配方 {recipeId} 目標 {minQualityPercent} 不合法，已拒絕。");
+            return ok;
+        }
 
         /// <summary>
         /// ⚠️ <c>Dispose()</c> 直接走這一支、不經閘門：外掛卸載時 framework 可能已經在收攤，
@@ -412,6 +435,7 @@ namespace Artisan.IPC
         /// </summary>
         private static void ClearAllTemporarySettingsCore()
         {
+            TemporaryQualityTarget.ClearAll();
             foreach (var config in P.Config.RecipeConfigs.Values.ToArray())
                 config.ClearTemporaryOverrides();
         }

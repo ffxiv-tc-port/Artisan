@@ -394,7 +394,7 @@ namespace Artisan.Autocraft
                 {
                     ToggleEndurance(false);
                     P.Config.CraftingX = false;
-                    DuoLog.Information("Craft X has completed.".Loc());
+                    ReportCraftXCompleted();
                     if (P.Config.PlaySoundFinishEndurance)
                         SoundPlayer.PlaySound();
 
@@ -620,6 +620,15 @@ namespace Artisan.Autocraft
 
             Svc.Log.Information("[Artisan] 製作因錯誤停下，播放錯誤提示音。");
             SoundPlayer.PlaySound();
+        }
+
+        /// <summary>耐力模式做完的提示：開了 <c>ChatOnEnduranceComplete</c> 才印到聊天欄，否則只寫一行 log。</summary>
+        internal static void ReportCraftXCompleted()
+        {
+            if (P.Config.ChatOnEnduranceComplete)
+                DuoLog.Information("Craft X has completed.".Loc());
+            else
+                Svc.Log.Information("[Artisan] Craft X has completed.");
         }
 
         /// <summary>製作被迫停下、需要人處理：錯誤提示音＋請 TataruPraise 說一句「需要幫忙」（reason 只寫進記錄檔）。</summary>

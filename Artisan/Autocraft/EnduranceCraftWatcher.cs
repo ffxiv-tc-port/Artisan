@@ -100,7 +100,7 @@ namespace Artisan.Autocraft
                         Endurance.ToggleEndurance(false);
                         if (P.Config.PlaySoundFinishEndurance)
                             SoundPlayer.PlaySound();
-                        DuoLog.Information("Craft X has completed.");
+                        Endurance.ReportCraftXCompleted();
                         TataruPraiseIPC.NotifyEnduranceFinished("指定的份數做完了");
 
                     }

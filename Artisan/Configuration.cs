@@ -110,6 +110,11 @@ namespace Artisan
 
 
         public bool PlaySoundFinishEndurance = false;
+
+        /// <summary>耐力模式結束時把「Craft X has completed.」印到聊天欄；關掉時只寫進 log。</summary>
+        /// <remarks>提示音與 TataruPraise 通知不受這個開關影響。</remarks>
+        public bool ChatOnEnduranceComplete = false;
+
         public bool PlaySoundFinishList = false;
 
         /// <summary>製作被迫停下、需要人處理時播放提示音（遊戲錯誤、缺消耗品、無法修理、解算器不能用等；正常做完與使用者自己停的不算）。</summary>

@@ -641,6 +641,11 @@ namespace Artisan.UI
                 if (ImGui.Checkbox("Disable Automatically Equipping Required Items for Crafts".Loc(), ref P.Config.DontEquipItems))
                     P.Config.Save();
 
+                if (ImGui.Checkbox("Show Craft X Completed Message in Chat When Endurance Ends".Loc(), ref P.Config.ChatOnEnduranceComplete))
+                    P.Config.Save();
+
+                ImGuiComponents.HelpMarker("When off, the message is only written to the log. The sound and TataruPraise notification are not affected.".Loc());
+
                 if (ImGui.Checkbox("Play Sound After Endurance Is Complete".Loc(), ref P.Config.PlaySoundFinishEndurance))
                     P.Config.Save();
 

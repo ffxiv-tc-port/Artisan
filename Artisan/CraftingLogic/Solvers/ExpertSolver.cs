@@ -246,14 +246,68 @@ public class ExpertSolver : Solver
 
     private static bool HoldTrainedPerfection(ExpertSolverSettings cfg, CraftState craft) => cfg.RequiredQualityHoldTrainedPerfection && IsRequiredQualityExpert(craft);
 
-    /// 必要品質＋低進展的配方先做完進展：只對這類配方強制打開 MidFinishProgressBeforeQuality（回傳複本，不動使用者那份）。
+    /// <summary>
+    /// 這道配方實際用的設定（要覆寫時回傳複本，不動使用者那份）；專家配方上的每個專家解算器入口都要先過這裡：
+    /// 必要品質＋低進展的配方強制打開 MidFinishProgressBeforeQuality；
+    /// 宇宙連續製作任務的兩道配方套任務鏈設定組（<see cref="ApplyMissionChain"/>）。兩者疊加。
+    /// </summary>
     public static ExpertSolverSettings EffectiveConfig(ExpertSolverSettings cfg, CraftState craft)
     {
-        if (!cfg.RequiredQualityProgressFirst || cfg.MidFinishProgressBeforeQuality || !IsRequiredQualityExpert(craft) || !IsLowProgress(craft))
+        var progressFirst = cfg.RequiredQualityProgressFirst && !cfg.MidFinishProgressBeforeQuality && IsRequiredQualityExpert(craft) && IsLowProgress(craft);
+        var chain = MissionChainRoleOf(cfg, craft);
+        if (!progressFirst && chain == MissionChainRole.None)
             return cfg;
         var res = cfg.ShallowCopy();
-        res.MidFinishProgressBeforeQuality = true;
+        if (progressFirst)
+            res.MidFinishProgressBeforeQuality = true;
+        ApplyMissionChain(res, chain);
         return res;
+    }
+
+    private enum MissionChainRole { None, Intermediate, Final }
+
+    private static MissionChainRole MissionChainRoleOf(ExpertSolverSettings cfg, CraftState craft)
+    {
+        if (!cfg.MissionChainSettings || !craft.CraftExpert)
+            return MissionChainRole.None;
+        var chain = craft.Recipe.MissionChainOf();
+        return chain.IsIntermediate(craft.RecipeId) ? MissionChainRole.Intermediate : chain.IsFinal(craft.RecipeId) ? MissionChainRole.Final : MissionChainRole.None;
+    }
+
+    // 任務鏈設定組：三欄回出貨預設；只有成品關自適應（中間素材關掉量過較差）。改這裡要一起改 ExpertSolverSettings.MissionChainHelp。
+    private static void ApplyMissionChain(ExpertSolverSettings res, MissionChainRole role)
+    {
+        if (role == MissionChainRole.None)
+            return;
+        res.MidKeepHighDuraUnbuffed = true;
+        res.MuMeIntensiveMalleable = false;
+        res.MuMePrimedManip = false;
+        if (role == MissionChainRole.Final)
+            res.AdaptiveProgressPriority = false;
+    }
+
+    // 第一步那行用：只列任務鏈設定組蓋掉、而且和使用者值不同的欄。
+    private static string DescribeMissionChain(ExpertSolverSettings cfg, CraftState craft)
+    {
+        var role = MissionChainRoleOf(cfg, craft);
+        if (role == MissionChainRole.None)
+            return "";
+        var eff = cfg.ShallowCopy();
+        ApplyMissionChain(eff, role);
+        var diffs = new List<string>();
+        void Add(string name, bool user, bool now)
+        {
+            if (user != now)
+                diffs.Add($"{name}＝{(now ? "開" : "關")}");
+        }
+        Add("沒有增益時遇到不利狀態先觀察保耐久", cfg.MidKeepHighDuraUnbuffed, eff.MidKeepHighDuraUnbuffed);
+        Add("堅信期間遇到大進展放集中製作", cfg.MuMeIntensiveMalleable, eff.MuMeIntensiveMalleable);
+        Add("堅信期間遇到長持續放掌握／崇敬", cfg.MuMePrimedManip, eff.MuMePrimedManip);
+        Add("自適應先顧進展", cfg.AdaptiveProgressPriority, eff.AdaptiveProgressPriority);
+        if (diffs.Count == 0)
+            return "";
+        var chain = craft.Recipe.MissionChainOf();
+        return $"任務鏈配方 {craft.RecipeId}（任務 {chain.MissionId} {(role == MissionChainRole.Final ? "成品" : "中間素材")}）改用任務鏈設定組：{string.Join("、", diffs)}";
     }
 
     /// <summary>
@@ -289,10 +343,19 @@ public class ExpertSolver : Solver
             rules.Add(("收尾耐久不夠做完進展時先補", c => c.FinishRepairDurability = false));
         if (cfg.InnovationWhileBuildingIQ && IsQualityStarved(cfg, craft))
             rules.Add(("CP不夠做滿品質的配方在累積內靜時放改革", c => c.InnovationWhileBuildingIQ = false));
+        if (step.Index == 1)
+        {
+            var lines = new List<string>();
+            if (IsRequiredQualityExpert(craft) && rules.Count > 0)
+                lines.Add($"配方 {craft.RecipeId}（必要品質 {craft.CraftRequiredQuality}）套用規則：{string.Join("、", rules.Select(r => r.Name))}");
+            if (DescribeMissionChain(cfg, craft) is { Length: > 0 } chainWhy)
+                lines.Add(chainWhy);
+            return lines.Count == 0 ? "" : $"專家配方解算器：{string.Join("；", lines)}";
+        }
+        if (MissionChainRoleOf(cfg, craft) != MissionChainRole.None)
+            rules.Add(("任務鏈設定組", c => c.MissionChainSettings = false));
         if (rules.Count == 0)
             return "";
-        if (step.Index == 1)
-            return !IsRequiredQualityExpert(craft) ? "" : $"專家配方解算器：配方 {craft.RecipeId}（必要品質 {craft.CraftRequiredQuality}）套用規則：{string.Join("、", rules.Select(r => r.Name))}";
         var on = SolveNextStep(EffectiveConfig(cfg, craft), craft, step).Action;
         var changed = new List<string>();
         foreach (var (name, turnOff) in rules)

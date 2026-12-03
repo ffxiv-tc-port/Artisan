@@ -71,6 +71,8 @@ public class ExpertSolverSettings
     public bool QuickInnovationOnGood = true; // specialist: quick innovation before a touch on good/excellent when innovation is not up
     public bool InnovationWhileBuildingIQ = true; // recipes whose quality target is large relative to cp: innovation before prudent touch while building iq
     public bool FinishRepairDurability = true; // finishing progress: master's mend when durability cannot last until progress is done and cp covers the repair plus the synths
+    // 宇宙連續製作任務（MissionChainOf 不是 default）的兩道專家配方改用任務鏈設定組，蓋掉的欄位見 ExpertSolver.EffectiveConfig。
+    public bool MissionChainSettings = true;
 
     public ExpertSolverSettings()
     {
@@ -167,6 +169,8 @@ public class ExpertSolverSettings
         ImGuiComponents.HelpMarker("For missions that craft an intermediate and then the final item from it. The intermediate rarely misses full quality even without it, while the final item's quality decides the score (or must also be full). Offline measurement: more gold stars and fewer crafts per mission.".Loc());
         changed |= ImGui.Checkbox("Two-step Cosmic Exploration missions: craft the intermediate with a fixed Raphael plan that backloads progress".Loc(), ref RequiredQualityIntermediatePlan);
         ImGuiComponents.HelpMarker("Before the intermediate (required quality) starts, Raphael solves it once with your current stats and progress backloaded. If that plan reaches the required quality with every step on Normal, it is played step by step (steps that can't be used are skipped) and Material Miracle is not used on it. Otherwise, or if the solve isn't ready in time, the Expert Recipe Solver crafts it as before and says why in chat (once per recipe, stats and reason).".Loc());
+        changed |= ImGui.Checkbox("Two-step Cosmic Exploration missions: use the mission-chain solver settings for the intermediate and the final item".Loc(), ref MissionChainSettings);
+        ImGuiComponents.HelpMarker(MissionChainHelp());
         if (ImGuiEx.ButtonCtrl("Reset Expert Solver Settings To Default".Loc()))
         {
             P.Config.ExpertSolverConfig = new();
@@ -174,4 +178,12 @@ public class ExpertSolverSettings
         }
         return changed;
     }
+
+    // 列出的欄位與值必須和 ExpertSolver.EffectiveConfig 的任務鏈覆寫一致；選項名稱沿用上面勾選的同一份翻譯。
+    private static string MissionChainHelp()
+        => "Only on the intermediate and the final item of two-step missions (both expert recipes), these options are overridden; your choices above are not changed:\n- ??: on\n- ??: off\n- ??: off\n- Final item only, ??: off (the intermediate keeps your choice)\nOffline measurement with the opener options at default: more full-quality final items and more successful missions. Other recipes are not affected. Turn this off to always use your own choices.".Loc(
+            "Allow ?? during unfavourable ?? without buffs".Loc(Skills.Observe.NameOfAction(), ConditionString),
+            "If ?? ?? during ??, use ?? + ??".Loc(Condition.Malleable.ToLocalizedString(), ConditionString, Skills.MuscleMemory.NameOfAction(), Skills.HeartAndSoul.NameOfAction(), Skills.IntensiveSynthesis.NameOfAction()),
+            "Use ?? on ?? ??, if ?? is already active".Loc(Skills.Manipulation.NameOfAction(), Condition.Primed.ToLocalizedString(), ConditionString, Skills.Veneration.NameOfAction()),
+            "Adaptively switch to finishing progress first when the craft would otherwise be lost".Loc());
 }

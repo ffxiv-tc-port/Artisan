@@ -353,6 +353,8 @@ public class ExpertSolver : Solver
             rules.Add(("高品質加工前先放快速改革", c => c.QuickInnovationOnGood = false));
         if (cfg.FinishRepairDurability)
             rules.Add(("收尾耐久不夠做完進展時先補", c => c.FinishRepairDurability = false));
+        if (cfg.GoodByregotWhenShortCP)
+            rules.Add(("增益中遇高品質、CP 不夠時直接放比爾格的祝福", c => c.GoodByregotWhenShortCP = false));
         if (cfg.InnovationWhileBuildingIQ && IsQualityStarved(cfg, craft))
             rules.Add(("CP不夠做滿品質的配方在累積內靜時放改革", c => c.InnovationWhileBuildingIQ = false));
         if (step.Index == 1)
@@ -773,6 +775,8 @@ public class ExpertSolver : Solver
             return new(Skills.TrainedFinesse, "mid quality: alt");
 
         // we're low on cp, see if we can regain some cp via tricks
+        if (cfg.GoodByregotWhenShortCP && GoodByregotBeatsTricks(craft, step, availableCP))
+            return new(Skills.ByregotsBlessing, "mid quality: good byregot under buffs instead of tricks");
         var emergencyAction = EmergencyRestoreCP(cfg, craft, step);
         if (emergencyAction != Skills.None)
             return new(emergencyAction, "mid quality: emergency cp");
@@ -794,6 +798,14 @@ public class ExpertSolver : Solver
         }
         return new(Skills.ByregotsBlessing, "mid quality: emergency byregot");
     }
+
+    // CP 不夠再加工、又遇到高品質：闊步在身上，或只有改革而秘訣回來的 CP 仍不夠闊步＋比爾格 ⇒ 這一下就是最好的比爾格。
+    // 只有改革、秘訣後付得起闊步＋比爾格時照舊秘訣（量過那種直接放會少做滿）。
+    private static bool GoodByregotBeatsTricks(CraftState craft, StepState step, int availableCP)
+        => step.Condition is Condition.Good or Condition.Excellent && step.IQStacks > 0
+        && (step.GreatStridesLeft > 0 || step.InnovationLeft > 0 && availableCP + 20 < Simulator.GetCPCost(step, Skills.GreatStrides) + Simulator.GetCPCost(step, Skills.ByregotsBlessing))
+        && step.Durability > Simulator.GetDurabilityCost(step, Skills.ByregotsBlessing) && availableCP >= Simulator.GetCPCost(step, Skills.ByregotsBlessing)
+        && CU(craft, step, Skills.ByregotsBlessing);
 
     // TODO: consider waste-not...
     private static Skills SolveMidDurabilityPreQuality(ExpertSolverSettings cfg, CraftState craft, StepState step, int availableCP, bool allowObserveOnLowDura, bool wantProgress)

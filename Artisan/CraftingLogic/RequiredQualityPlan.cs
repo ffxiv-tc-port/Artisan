@@ -67,6 +67,8 @@ internal static partial class RequiredQualityPlan
     internal static bool CheckBeforeStart(uint recipeId)
     {
         PrefetchFinalForTarget(recipeId);
+        if (!CheckBeforeStartCosmicExpert(recipeId))
+            return false;
         var cfg = P.Config.ExpertSolverConfig;
         if (!cfg.RequiredQualityIntermediatePlan || recipeId == 0 || LuminaSheets.RecipeSheet == null
             || !LuminaSheets.RecipeSheet.TryGetValue(recipeId, out var recipe)
@@ -287,7 +289,8 @@ internal static partial class RequiredQualityPlan
         var start = Environment.TickCount64;
         Entries[key] = new(State.Pending, [], "", start);
         var timeout = TimeSpan.FromMinutes(Math.Max(1, P.Config.RaphaelSolverConfig.TimeOutMins));
-        var label = craft.Recipe.MissionChainOf().IsFinal(craft.RecipeId) ? "連續製作任務成品" : "必要品質中間素材";
+        var chain = craft.Recipe.MissionChainOf();
+        var label = chain.IsFinal(craft.RecipeId) ? "連續製作任務成品" : chain.IsIntermediate(craft.RecipeId) ? "必要品質中間素材" : CosmicLabel;
         Task.Run(() => Solve(key, craft, args, timeout, start, label));
     }
 

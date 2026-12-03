@@ -246,6 +246,18 @@ public static class CraftingProcessor
                             ? "?? (fixed Raphael plan)".Loc(autoSolver.Name)
                             : "?? (quality target ??%)".Loc(autoSolver.Name, targetPercent);
                     }
+                    else if (RequiredQualityPlan.TryCreateCosmicExpertMacro(craft, initialStep, out var cosmicNote, out var cosmicFallback) is var cosmic
+                        && (cosmicNote.Length > 0 || cosmic != null))
+                    {
+                        if (cosmicNote.Length > 0)
+                            Svc.Log.Information($"[ExpertSolver] {cosmicNote}");
+                        RequiredQualityPlan.NoticeCosmicFallbackOnce(craft, cosmicFallback);
+                        if (cosmic != null)
+                        {
+                            _activeSolver = cosmic;
+                            solverName = "?? (fixed Raphael plan)".Loc(autoSolver.Name);
+                        }
+                    }
                 }
             }
             else if (!trial && RequiredQualityPlan.DescribeIgnoredQualityTarget(craft, autoSolver.Name) is { Length: > 0 } ignoredTarget)

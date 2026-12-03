@@ -60,6 +60,8 @@ public class ExpertSolverSettings
     public bool RequiredQualityPlanAdaptOnGood = true;
     // 宇宙連續製作任務的成品：別的插件（ICE）經 IPC 給了臨時品質目標時照目標做（見 RequiredQualityPlan.TryCreateForQualityTarget）；關掉＝收到也照舊追滿品質。
     public bool MissionFinalQualityTarget = true;
+    // 宇宙專家配方（必要品質中間素材除外、沒有臨時品質目標）全通常就做得到上限時改走固定巨集（見 RequiredQualityPlan.TryCreateCosmicExpertMacro）；關掉＝照舊用專家解算器。
+    public bool CosmicExpertFixedMacro = true;
     // 🔴 預設 false = 完全維持現行行為。開啟後每一步會先用模擬器把「照現在的設定走完」與
     //    「先把進度做完再回頭衝品質」兩條路各跑幾次到底,選期望收穫比較高的那條。
     //    為什麼需要寫在 ExpertSolver.SolveAdaptive 的註解裡。
@@ -179,6 +181,8 @@ public class ExpertSolverSettings
             Skills.HastyTouch.NameOfAction(), Skills.PrudentTouch.NameOfAction(), Skills.BasicTouch.NameOfAction(), Skills.TricksOfTrade.NameOfAction(), Condition.Good.ToLocalizedString(), Condition.Good.ToLocalizedString()));
         changed |= ImGui.Checkbox("Two-step Cosmic Exploration missions: when another plugin (ICE) sends a quality target for the second final item, craft to that target".Loc(), ref MissionFinalQualityTarget);
         ImGuiComponents.HelpMarker("Only for the final item, only without Material Miracle charges left, and only while the Expert Recipe Solver would craft it. If the fixed Raphael plan (progress backloaded, best quality) reaches the target with every step on Normal, that plan is played and adjusted on ??; otherwise the Expert Recipe Solver aims at the target instead of full quality. The target lives only in memory and is cleared when the mission ends. Off: the final item is always crafted for full quality as before.".Loc(Condition.Good.ToLocalizedString()));
+        changed |= ImGui.Checkbox("Cosmic Exploration expert recipes: use a fixed Raphael plan when it reaches full quality with every step on Normal".Loc(), ref CosmicExpertFixedMacro);
+        ImGuiComponents.HelpMarker("Not for the required-quality intermediate of two-step missions, nor when another plugin (ICE) sent a quality target. Before the craft starts, Raphael solves once with your current stats and progress backloaded; if that plan reaches the maximum quality with every step on Normal, it is played step by step (Material Miracle is not used) and adjusted on ?? if quality falls short. Recipes whose plan can't reach the maximum quality with every step on Normal (for example the final item of two-step missions) are crafted by the Expert Recipe Solver as before; this is only written to the log. If the solve fails or isn't ready in time, the Expert Recipe Solver crafts it and says why in chat (once per recipe, stats and reason). Off: the Expert Recipe Solver as before.".Loc(Condition.Good.ToLocalizedString()));
         changed |= ImGui.Checkbox("Two-step Cosmic Exploration missions: use the mission-chain solver settings for the intermediate and the final item".Loc(), ref MissionChainSettings);
         ImGuiComponents.HelpMarker(MissionChainHelp());
         if (ImGuiEx.ButtonCtrl("Reset Expert Solver Settings To Default".Loc()))

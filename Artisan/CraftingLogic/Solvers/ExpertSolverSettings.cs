@@ -191,7 +191,7 @@ public class ExpertSolverSettings
 
     // 列出的欄位與值必須和 ExpertSolver.EffectiveConfig 的任務鏈覆寫一致；選項名稱沿用上面勾選的同一份翻譯。
     private static string MissionChainHelp()
-        => "Only on the intermediate and the final item of two-step missions (both expert recipes), these options are overridden; your choices above are not changed:\n- ??: on\n- ??: off\n- ??: off\n- Final item only, ??: off (the intermediate keeps your choice)\nOffline measurement with the opener options at default: more full-quality final items and more successful missions. Other recipes are not affected. Turn this off to always use your own choices.".Loc(
+        => "Only on the intermediate and the final item of two-step missions (both expert recipes), these options are overridden; your choices above are not changed:\n- ??: on\n- ??: off\n- ??: off\n- Final item only, ??: off (the intermediate keeps your choice; once the final item has used Material Miracle and it has worn off, your choice applies again)\nOffline measurement with the opener options at default: more full-quality final items and more successful missions. Other recipes are not affected. Turn this off to always use your own choices.".Loc(
             "Allow ?? during unfavourable ?? without buffs".Loc(Skills.Observe.NameOfAction(), ConditionString),
             "If ?? ?? during ??, use ?? + ??".Loc(Condition.Malleable.ToLocalizedString(), ConditionString, Skills.MuscleMemory.NameOfAction(), Skills.HeartAndSoul.NameOfAction(), Skills.IntensiveSynthesis.NameOfAction()),
             "Use ?? on ?? ??, if ?? is already active".Loc(Skills.Manipulation.NameOfAction(), Condition.Primed.ToLocalizedString(), ConditionString, Skills.Veneration.NameOfAction()),

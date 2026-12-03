@@ -94,6 +94,8 @@ public record class StepState
     // 🔑 實機有時鐘:這個欄位由 Crafting 用 Environment.TickCount64 換算後覆蓋掉模擬器的估計值,
     //    而「有沒有」一律以遊戲狀態列為準(見 Crafting.MaterialMiracleStepsLeftFromClock)。
     public int MaterialMiracleStepsLeft;
+    // 這場製作放過奇蹟之材（放了之後一路為真）；遊戲不給這個值，實機沿用預測步的值。
+    public bool MaterialMiracleUsed;
     public int ObserveCounter;
 
     public override string ToString() => $"#{Index} {Condition}: {Progress}/{Quality}/{Durability}/{RemainingCP}; {BuffsString()}; Prev={PrevComboAction}{(PrevActionFailed ? " (failed)" : "")}";

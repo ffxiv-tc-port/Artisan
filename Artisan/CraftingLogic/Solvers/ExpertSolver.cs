@@ -76,10 +76,17 @@ public class ExpertSolver : Solver
         var cfg = EffectiveConfig(userCfg, craft);
         // craft.CraftExpert 這個閘門不是裝飾:StandardSolver 每一步都會呼叫一次 ExpertSolver.Solve
         // 當作奇蹟之材的 fallback,沒有這道閘門的話所有一般製作都要付前瞻模擬的成本。
-        return cfg.AdaptiveProgressPriority && craft.CraftExpert
+        return (cfg.AdaptiveProgressPriority || MissionFinalMiracleSpent(userCfg, craft, step)) && craft.CraftExpert
             ? SolveAdaptive(cfg, craft, step)
             : SolveNextStep(cfg, craft, step);
     }
+
+    /// <summary>
+    /// 任務鏈成品放過奇蹟之材、效果也結束了 ⇒ 自適應先顧進展照使用者的設定恢復（任務鏈設定組只在這之前關掉它）。
+    /// 從頭就沒有奇蹟之材可放的成品照舊關著：那裡關著做不完較多，但高品質段較多、整場金星較高。
+    /// </summary>
+    private static bool MissionFinalMiracleSpent(ExpertSolverSettings userCfg, CraftState craft, StepState step)
+        => userCfg.AdaptiveProgressPriority && step.MaterialMiracleUsed && !step.MaterialMiracleActive && MissionChainRoleOf(userCfg, craft) == MissionChainRole.Final;
 
     // 前瞻模擬的參數。Rollouts 每增加 1,每個動作的決策成本就多約 30 微秒;
     // 實測 1→3 次的收益只有約 0.4 個百分點,所以取 2。
@@ -307,6 +314,8 @@ public class ExpertSolver : Solver
         Add("堅信期間遇到大進展放集中製作", cfg.MuMeIntensiveMalleable, eff.MuMeIntensiveMalleable);
         Add("堅信期間遇到長持續放掌握／崇敬", cfg.MuMePrimedManip, eff.MuMePrimedManip);
         Add("自適應先顧進展", cfg.AdaptiveProgressPriority, eff.AdaptiveProgressPriority);
+        if (role == MissionChainRole.Final && cfg.AdaptiveProgressPriority && diffs.Count > 0 && diffs[^1].StartsWith("自適應先顧進展"))
+            diffs[^1] += "（放過奇蹟之材、效果結束後恢復）";
         if (diffs.Count == 0)
             return "";
         var chain = craft.Recipe.MissionChainOf();

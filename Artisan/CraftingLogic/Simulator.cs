@@ -366,6 +366,7 @@ public static class Simulator
             ? MaterialMiracleDurationSteps
             : Math.Max(0, step.MaterialMiracleStepsLeft - 1); // 實時 buff:連不佔回合的自由動作也照樣耗掉時間
         next.MaterialMiracleActive = next.MaterialMiracleStepsLeft > 0;
+        next.MaterialMiracleUsed = step.MaterialMiracleUsed || action == Skills.MaterialMiracle;
         next.ObserveCounter = action == Skills.Observe ? step.ObserveCounter + 1 : 0;
 
         if (step.FinalAppraisalLeft > 0 && next.Progress >= craft.CraftProgress)

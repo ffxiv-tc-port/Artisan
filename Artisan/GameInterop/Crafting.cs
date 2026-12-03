@@ -654,6 +654,7 @@ public static unsafe class Crafting
             ? p.MaterialMiracleStepsLeft
             : MaterialMiracleStepsLeftFromClock(ret.MaterialMiracleActive);
         ret.ObserveCounter = predictedStep?.ObserveCounter ?? 0;
+        ret.MaterialMiracleUsed = predictedStep?.MaterialMiracleUsed ?? false;
 
         return ret;
     }

@@ -21,7 +21,7 @@ namespace Artisan.CraftingLogic;
 /// 原本會用專家解算器的這件，改照一份 Raphael 後置進展解逐步放（<see cref="RequiredQualityPlanSolver"/>）。
 /// 契約：解用固定旗標（後置進展；專精才加專心致志與快速改革；不確保可靠度）另外求、只存在這裡（RaphaelSolverCacheV3 的鍵不含求解旗標）。
 /// 全通常狀態做不到必要品質、解不是後置進展、狀態池有最高品質／低品質、現行設定把奇蹟之材用在這件、開工前沒求完或求不出來
-/// ⇒ 照舊用專家解算器，由呼叫端記一行 Information、聊天欄說一次（<see cref="NoticeFallbackOnce"/>）。永遠不擋開工；開工前最多等 <see cref="WaitLimit"/>。除背景求解外只在框架執行緒呼叫。
+/// ⇒ 照舊用專家解算器，由呼叫端記一行 Information、聊天欄說一次（<see cref="NoticeFallbackOnce"/>）；只差一次高品質加工補得回來的（RequiredQualityPlanAdaptOnGood）改走臨場調整模式。永遠不擋開工；開工前最多等 <see cref="WaitLimit"/>。除背景求解外只在框架執行緒呼叫。
 /// </summary>
 internal static class RequiredQualityPlan
 {
@@ -31,9 +31,12 @@ internal static class RequiredQualityPlan
 
     private enum State { Pending, Ready, Failed }
 
-    internal enum FallbackReason { None, MaterialMiracleOnThis, ConditionPool, NotSolvedInTime, SolveFailed, NotBackloaded, NormalUnfinished, NormalQualityShort }
+    internal enum FallbackReason { None, MaterialMiracleOnThis, ConditionPool, NotSolvedInTime, SolveFailed, NotBackloaded, NormalUnfinished, NormalQualityShort, NormalQualityShortAdaptive }
 
-    /// <summary>退回專家解算器的原因。NormalQuality 只在 NormalQualityShort 有意義（其餘 -1）；Failure 只在 SolveFailed 有值。</summary>
+    /// <summary>
+    /// 退回專家解算器的原因。NormalQuality 只在 NormalQualityShort／NormalQualityShortAdaptive 有意義（其餘 -1）；Failure 只在 SolveFailed 有值。
+    /// NormalQualityShortAdaptive 不是退回專家解算器：照固定巨集走、遇高品質臨場調整，只借這條路說一次。
+    /// </summary>
     internal readonly record struct Fallback(FallbackReason Reason, int NormalQuality = -1, string Failure = "");
 
     private sealed record Entry(State State, Skills[] Steps, string Failure, long StartTick);
@@ -167,6 +170,19 @@ internal static class RequiredQualityPlan
         {
             note = back + $"全通常狀態下最終品質 {outcome.Quality} < 必要品質 {required}（能力值 {Stats(craft)}）。";
             fallback = new(FallbackReason.NormalQualityShort, outcome.Quality);
+            if (cfg.RequiredQualityPlanAdaptOnGood)
+            {
+                var gain = RequiredQualityPlanSolver.MinGoodTouchGain(craft, entry.Steps);
+                if (gain >= required - outcome.Quality)
+                {
+                    note = $"{head}：全通常差 {required - outcome.Quality} 點（{outcome.Quality} < {required}，能力值 {Stats(craft)}），任一步加工遇到高品質至少多 {gain} 點"
+                        + $"，改走固定巨集＋遇高品質臨場調整（{entry.Steps.Length} 步；沒遇到時仍可能失敗"
+                        + (craft.MissionHasMaterialMiracle ? "，奇蹟之材留給成品）" : "）");
+                    fallback = new(FallbackReason.NormalQualityShortAdaptive, outcome.Quality);
+                    return new RequiredQualityPlanSolver(entry.Steps, required);
+                }
+                note += $"差距大於任一步加工遇到高品質最少多出的 {gain} 點，不臨場調整。";
+            }
         }
         else
         {
@@ -195,6 +211,9 @@ internal static class RequiredQualityPlan
 
     internal static string FallbackChatText(CraftState craft, Fallback fallback)
     {
+        if (fallback.Reason == FallbackReason.NormalQualityShortAdaptive)
+            return "?? (required-quality intermediate): with every step on Normal the fixed Raphael plan reaches quality ??, ?? short of the required ??. It is still used, adjusted whenever the condition is Good (a touch is moved up or one is added); if no touch lands on Good, the craft can still fail.".Loc(
+                RecipeName(craft), fallback.NormalQuality, craft.CraftRequiredQuality - fallback.NormalQuality, craft.CraftRequiredQuality);
         var why = fallback.Reason switch
         {
             FallbackReason.MaterialMiracleOnThis => "Your settings use Material Miracle on this item.".Loc(),

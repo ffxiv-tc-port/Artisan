@@ -268,6 +268,8 @@ public static class CraftingProcessor
             Svc.Log.Information($"[MaterialMiracle] {mmWhy}");
         if (shown is Solvers.ExpertSolver && Solvers.ExpertSolver.ExplainRules(P.Config.ExpertSolverConfig, craft, initialStep) is { Length: > 0 } expertWhy)
             Svc.Log.Information($"[ExpertSolver] {expertWhy}");
+        if (_activeSolver is Solvers.RequiredQualityPlanSolver startPlan && startPlan.ConsumeAdjustment() is { Length: > 0 } startAdjust)
+            Svc.Log.Information($"[ExpertSolver] {startAdjust}");
         if (Simulator.CannotUseAction(craft, initialStep, _nextRec.Action, out string reason))
             DuoLog.Error($"Unable to use {_nextRec.Action.NameOfAction()}: {reason}");
         if (_nextRec.Action != Skills.None)
@@ -334,6 +336,8 @@ public static class CraftingProcessor
             Svc.Log.Information($"[ExpertSolver] {expertWhy}");
         if (_activeSolver is Solvers.RequiredQualityPlanSolver planSolver && planSolver.ConsumeNote() is { Length: > 0 } planWhy)
             Svc.Log.Information($"[ExpertSolver] {planWhy}");
+        if (_activeSolver is Solvers.RequiredQualityPlanSolver adaptSolver && adaptSolver.ConsumeAdjustment() is { Length: > 0 } adjust)
+            Svc.Log.Information($"[ExpertSolver] {adjust}");
         Svc.Log.Debug($"Next rec is: {_nextRec.Action}");
         if (Simulator.CannotUseAction(craft, step, _nextRec.Action, out string reason))
             DuoLog.Error($"Unable to use {_nextRec.Action.NameOfAction()}: {reason}");

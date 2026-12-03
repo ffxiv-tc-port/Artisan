@@ -21,7 +21,7 @@ namespace Artisan.CraftingLogic;
 /// 原本會用專家解算器的這件，改照一份 Raphael 後置進展解逐步放（<see cref="RequiredQualityPlanSolver"/>）。
 /// 契約：解用固定旗標（後置進展；專精才加專心致志與快速改革；不確保可靠度）另外求、只存在這裡（RaphaelSolverCacheV3 的鍵不含求解旗標）。
 /// 全通常狀態做不到必要品質、解不是後置進展、狀態池有最高品質／低品質、現行設定把奇蹟之材用在這件、開工前沒求完或求不出來
-/// ⇒ 照舊用專家解算器，由呼叫端記一行 Information、聊天欄說一次（<see cref="NoticeFallbackOnce"/>）；只差一次高品質加工補得回來的（RequiredQualityPlanAdaptOnGood）改走臨場調整模式。永遠不擋開工；開工前最多等 <see cref="WaitLimit"/>。除背景求解外只在框架執行緒呼叫。
+/// ⇒ 照舊用專家解算器，由呼叫端記一行 Information、聊天欄說一次（<see cref="NoticeFallbackOnce"/>）；非專精、只差一次高品質加工補得回來的（RequiredQualityPlanAdaptOnGood）改走臨場調整模式。永遠不擋開工；開工前最多等 <see cref="WaitLimit"/>。除背景求解外只在框架執行緒呼叫。
 /// </summary>
 internal static partial class RequiredQualityPlan
 {
@@ -171,7 +171,10 @@ internal static partial class RequiredQualityPlan
         {
             note = back + $"全通常狀態下最終品質 {outcome.Quality} < 必要品質 {required}（能力值 {Stats(craft)}）。";
             fallback = new(FallbackReason.NormalQualityShort, outcome.Quality);
-            if (cfg.RequiredQualityPlanAdaptOnGood)
+            // 專精的專家解算器有設計變動與專心致志，離線量測成功率遠高於固定巨集＋臨場調整（36408：約 99% 對 79%）。
+            if (cfg.RequiredQualityPlanAdaptOnGood && craft.Specialist)
+                note += "專精職業不臨場調整（專家解算器能用設計變動與專心致志，成功率較高）。";
+            else if (cfg.RequiredQualityPlanAdaptOnGood)
             {
                 var gain = RequiredQualityPlanSolver.MinGoodTouchGain(craft, entry.Steps);
                 if (gain >= required - outcome.Quality)

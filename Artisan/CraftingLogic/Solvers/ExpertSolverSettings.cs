@@ -56,7 +56,7 @@ public class ExpertSolverSettings
     public bool SaveMaterialMiracleForFinal = true;
     // 宇宙連續製作任務的必要品質中間素材：開工前求一份 Raphael 後置進展解，通常狀態做得到必要品質就照它逐步放（見 RequiredQualityPlan）。
     public bool RequiredQualityIntermediatePlan = true;
-    // 上一項的巨集全通常差一點、而且任一步加工遇高品質就補得回來時，仍照巨集走並在高品質時臨場調整（見 RequiredQualityPlan.TryCreate）；關掉＝照舊退回專家解算器。
+    // 上一項的巨集全通常差一點、非專精、而且任一步加工遇高品質就補得回來時，仍照巨集走並在高品質時臨場調整（見 RequiredQualityPlan.TryCreate）；關掉＝照舊退回專家解算器。
     public bool RequiredQualityPlanAdaptOnGood = true;
     // 宇宙連續製作任務的成品：別的插件（ICE）經 IPC 給了臨時品質目標時照目標做（見 RequiredQualityPlan.TryCreateForQualityTarget）；關掉＝收到也照舊追滿品質。
     public bool MissionFinalQualityTarget = true;

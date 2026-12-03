@@ -201,7 +201,7 @@ public class ExpertSolver : Solver
         if (step.MuscleMemoryLeft > 0) // mume still active - means we have very little progress and want more progress asap
             return new(SafeCraftAction(craft, step, SolveOpenerMuMe(cfg, craft, step)), "mume");
 
-        if (cfg.UseMaterialMiracle && Simulator.CanUseAction(craft, step, Skills.MaterialMiracle) && !SavesMaterialMiracleForFinal(cfg, craft, step))
+        if (cfg.UseMaterialMiracle && Simulator.CanUseAction(craft, step, Skills.MaterialMiracle) && !SavesMaterialMiracleForFinal(cfg, craft, step) && !MiracleWaitsForNormal(cfg, craft, step))
             return new(Skills.MaterialMiracle);
 
         // see if we can do byregot right now and top up quality
@@ -255,6 +255,32 @@ public class ExpertSolver : Solver
     private static bool IsLowProgress(CraftState craft) => Simulator.BaseProgress(craft) * 13 >= craft.CraftProgress;
 
     private static bool HoldTrainedPerfection(ExpertSolverSettings cfg, CraftState craft) => cfg.RequiredQualityHoldTrainedPerfection && IsRequiredQualityExpert(craft);
+
+    // ConditionTweaks 的五條規則（R1～R5，各自的觸發點在解算流程裡就地判斷）。
+    // R2、R4、R5 只套在「目標品質／基礎品質 ≥ 0.07×CP」的配方：範圍外（例：9700/11600）倉促取代儉約加工量過是變差。
+    private const double ConditionTweaksUnitsPerCP = 0.07;
+
+    private static bool ConditionTweaksBigRecipe(ExpertSolverSettings cfg, CraftState craft)
+    {
+        var baseQuality = Simulator.BaseQuality(craft);
+        return cfg.ConditionTweaks && craft.CraftExpert && baseQuality > 0 && (double)QualityTarget(cfg, craft) / baseQuality >= ConditionTweaksUnitsPerCP * craft.StatCP;
+    }
+
+    // R1：沒有高效的配方，原本每一步都照高效那套補耐久（原價）；只在耐久（含掌握）≤15 才補。
+    private const int NoPliantRepairEffectiveDurability = 15;
+
+    private static bool NoPliantRepairWaits(ExpertSolverSettings cfg, CraftState craft, StepState step)
+        => cfg.ConditionTweaks && craft.CraftExpert && step.Condition != Condition.Pliant && !craft.ConditionFlags.HasFlag(ConditionFlags.Pliant)
+        && step.Durability + 5 * step.ManipulationLeft > NoPliantRepairEffectiveDurability;
+
+    // R3：奇蹟之材會重擲狀態，只在通常／好兆頭／低品質時按，不洗掉高品質、高效、結實這些好狀態。
+    private static bool MiracleWaitsForNormal(ExpertSolverSettings cfg, CraftState craft, StepState step)
+        => cfg.ConditionTweaks && craft.CraftExpert && step.Condition is not (Condition.Normal or Condition.GoodOmen or Condition.Poor);
+
+    // R2：疊內靜時倉促（0 CP）取代儉約加工；放完耐久（含下一步掌握回復）仍要 >10。
+    private static bool HastyInsteadOfPrudent(ExpertSolverSettings cfg, CraftState craft, StepState step)
+        => ConditionTweaksBigRecipe(cfg, craft) && step.Condition != Condition.Pliant
+        && step.Durability - Simulator.GetDurabilityCost(step, Skills.HastyTouch) + (step.ManipulationLeft > 0 ? 5 : 0) > 10 && CU(craft, step, Skills.HastyTouch);
 
     /// <summary>
     /// 這道配方實際用的設定（要覆寫時回傳複本，不動使用者那份）；專家配方上的每個專家解算器入口都要先過這裡：
@@ -357,6 +383,8 @@ public class ExpertSolver : Solver
             rules.Add(("增益中遇高品質、CP 不夠時直接放比爾格的祝福", c => c.GoodByregotWhenShortCP = false));
         if (cfg.InnovationWhileBuildingIQ && IsQualityStarved(cfg, craft))
             rules.Add(("CP不夠做滿品質的配方在累積內靜時放改革", c => c.InnovationWhileBuildingIQ = false));
+        if (cfg.ConditionTweaks)
+            rules.Add((ConditionTweaksRuleName, c => c.ConditionTweaks = false));
         if (step.Index == 1)
         {
             var lines = new List<string>();
@@ -377,10 +405,21 @@ public class ExpertSolver : Solver
             var offCfg = cfg.ShallowCopy();
             turnOff(offCfg);
             if (SolveNextStep(EffectiveConfig(offCfg, craft), craft, step).Action is var a && a != on)
-                changed.Add($"{name}（不套用會是 {a}）");
+                changed.Add($"{(name == ConditionTweaksRuleName ? $"{name}・{ConditionTweakWhich(on, a)}" : name)}（不套用會是 {a}）");
         }
         return changed.Count == 0 ? "" : $"專家配方解算器：配方 {craft.RecipeId} 第 {step.Index} 步（{step.Condition}）建議 {on}，因為：{string.Join("；", changed)}";
     }
+
+    private const string ConditionTweaksRuleName = "依狀態微調";
+
+    // 只看這一步「開／關」兩個建議就認得出是哪一條；認不出＝前幾步的改動間接造成，記「連帶」。
+    private static string ConditionTweakWhich(Skills on, Skills off)
+        => off == Skills.MaterialMiracle ? "奇蹟之材等通常狀態再按"
+        : off == Skills.PrudentTouch && on is Skills.HastyTouch or Skills.DaringTouch ? "倉促取代儉約加工"
+        : on == Skills.TricksOfTrade && off is Skills.IntensiveSynthesis or Skills.FinalAppraisal ? "堅信期間高品質放秘訣"
+        : off == Skills.TrainedPerfection ? "工匠的絕技前先用掉高品質"
+        : off is Skills.Manipulation or Skills.MastersMend or Skills.ImmaculateMend ? "沒有高效的配方耐久夠時先不補"
+        : "連帶";
 
     private static bool IsSynth(Skills action) => action is Skills.BasicSynthesis or Skills.CarefulSynthesis or Skills.RapidSynthesis or Skills.IntensiveSynthesis
         or Skills.PrudentSynthesis or Skills.Groundwork or Skills.DelicateSynthesis or Skills.FinalAppraisal;
@@ -432,6 +471,10 @@ public class ExpertSolver : Solver
         else if (step.Condition == Condition.Good && cfg.MuMeIntensiveGood && Simulator.GetDurabilityCost(step, Skills.IntensiveSynthesis) < step.Durability)
         {
             // good and we want to spend on intensive
+            // R4：堅信還剩 2 步以上時，高品質換秘訣的 CP 比集中製作那 400% 值錢（堅信的加成留給下一步）。
+            if (ConditionTweaksBigRecipe(cfg, craft) && !lastChance && CU(craft, step, Skills.IntensiveSynthesis) && !Simulator.WillFinishCraft(craft, step, Skills.IntensiveSynthesis)
+                && CU(craft, step, Skills.TricksOfTrade))
+                return Skills.TricksOfTrade;
             if (CU(craft, step, Skills.IntensiveSynthesis))
                 return Skills.IntensiveSynthesis;
         }
@@ -529,7 +572,9 @@ public class ExpertSolver : Solver
                 return new(Skills.Innovation, "mid pre quality: innovation while building iq (quality-starved recipe)");
             // just use prudent
             if (step.Durability > Simulator.GetDurabilityCost(step, Skills.PrudentTouch) && Simulator.CanUseAction(craft, step, Skills.PrudentTouch))
-                return new(Skills.PrudentTouch, "mid pre quality: iq");
+                return availableCP >= Simulator.GetCPCost(step, Skills.PrudentTouch) && HastyInsteadOfPrudent(cfg, craft, step)
+                    ? new(Skills.HastyTouch, "mid pre quality: iq (hasty instead of prudent)")
+                    : new(Skills.PrudentTouch, "mid pre quality: iq");
         }
         else
         {
@@ -703,7 +748,14 @@ public class ExpertSolver : Solver
             if (step.TrainedPerfectionActive && CU(craft, step, Skills.PreparatoryTouch))
                 return new(Skills.PreparatoryTouch, "mid quality: trained perfection prep");
             if (step.TrainedPerfectionAvailable && step.GreatStridesLeft > 0 && step.InnovationLeft > 1 && freeCP >= Simulator.GetCPCost(step, Skills.PreparatoryTouch) && CU(craft, step, Skills.TrainedPerfection))
+            {
+                // R5：這一步是高品質就先用掉它，絕技留到下一步。
+                if (ConditionTweaksBigRecipe(cfg, craft) && step.Condition is Condition.Good or Condition.Excellent)
+                    foreach (var touch in GoodTouchesBeforeTrainedPerfection)
+                        if (CanUseActionSafelyInFinisher(step, touch, freeCP) && CU(craft, step, touch))
+                            return new(touch, "mid quality: good touch before trained perfection");
                 return new(Skills.TrainedPerfection, "mid quality: trained perfection");
+            }
         }
 
         if (step.Condition == Condition.Good)
@@ -807,14 +859,14 @@ public class ExpertSolver : Solver
         && step.Durability > Simulator.GetDurabilityCost(step, Skills.ByregotsBlessing) && availableCP >= Simulator.GetCPCost(step, Skills.ByregotsBlessing)
         && CU(craft, step, Skills.ByregotsBlessing);
 
-    // TODO: consider waste-not...
+    // 刻意不放儉約／長期儉約：這套打法約一半步數不吃耐久、儉約期間又放不了儉約加工，量過的放法全部變差。
     private static Skills SolveMidDurabilityPreQuality(ExpertSolverSettings cfg, CraftState craft, StepState step, int availableCP, bool allowObserveOnLowDura, bool wantProgress)
     {
         // during the mid phase, durability is a serious concern
         if (step.ManipulationLeft > 0 && step.Durability + 5 > craft.CraftDurability)
             return Skills.None; // we're high on dura, doing anything here will waste manip durability
 
-        if (step.Condition == Condition.Pliant || !craft.ConditionFlags.HasFlag(ConditionFlags.Pliant))
+        if (step.Condition == Condition.Pliant || !craft.ConditionFlags.HasFlag(ConditionFlags.Pliant) && !NoPliantRepairWaits(cfg, craft, step))
         {
             // see if we can utilize pliant for manip/mm
             if (step.Durability + 55 + (step.ManipulationLeft > 0 ? 5 : 0) <= craft.CraftDurability && CU(craft, step, Skills.ImmaculateMend))
@@ -1140,6 +1192,7 @@ public class ExpertSolver : Solver
     }
 
     private static readonly Skills[] FinisherSynths = [Skills.CarefulSynthesis, Skills.BasicSynthesis, Skills.PrudentSynthesis];
+    private static readonly Skills[] GoodTouchesBeforeTrainedPerfection = [Skills.PreparatoryTouch, Skills.PreciseTouch];
 
     private static bool CanUseSynthForFinisher(CraftState craft, StepState step, Skills action)
         => step.RemainingCP >= Simulator.GetCPCost(step, action) && (step.Durability > Simulator.GetDurabilityCost(step, action) || step.Progress + Simulator.CalculateProgress(craft, step, action) >= craft.CraftProgress);

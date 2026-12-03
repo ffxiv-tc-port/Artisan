@@ -78,6 +78,7 @@ public class ExpertSolverSettings
     public bool InnovationWhileBuildingIQ = true; // recipes whose quality target is large relative to cp: innovation before prudent touch while building iq
     public bool FinishRepairDurability = true; // finishing progress: master's mend when durability cannot last until progress is done and cp covers the repair plus the synths
     public bool GoodByregotWhenShortCP = true; // too little cp for another touch under great strides / innovation: on good, byregot now instead of tricks (see ExpertSolver.GoodByregotBeatsTricks)
+    public bool ConditionTweaks = true; // five condition-based rules R1~R5 (see ExpertSolver.ConditionTweaksBigRecipe and the helpers next to it); off = as before
     // 宇宙連續製作任務（MissionChainOf 不是 default）的兩道專家配方改用任務鏈設定組，蓋掉的欄位見 ExpertSolver.EffectiveConfig。
     public bool MissionChainSettings = true;
 
@@ -166,6 +167,13 @@ public class ExpertSolverSettings
         changed |= ImGui.Checkbox("Too little CP for another touch under ?? / ??: on ??, use ?? right away instead of ??".Loc(Buffs.GreatStrides.NameOfBuff(), Buffs.Innovation.NameOfBuff(), Condition.Good.ToLocalizedString(), Skills.ByregotsBlessing.NameOfAction(), Skills.TricksOfTrade.NameOfAction()), ref GoodByregotWhenShortCP);
         ImGuiComponents.HelpMarker("Applies when ?? is active, or when only ?? is active and the CP from ?? still would not cover ?? + ??. Otherwise ?? is used as before. Offline measurement: final items slightly higher quality and a little faster; no recipe got worse.".Loc(
             Buffs.GreatStrides.NameOfBuff(), Buffs.Innovation.NameOfBuff(), Skills.TricksOfTrade.NameOfAction(), Skills.GreatStrides.NameOfAction(), Skills.ByregotsBlessing.NameOfAction(), Skills.TricksOfTrade.NameOfAction()));
+        changed |= ImGui.Checkbox("Expert recipes: five small condition-based adjustments (see help)".Loc(), ref ConditionTweaks);
+        ImGuiComponents.HelpMarker("1) Recipes that never roll ??: repair only when durability (counting ??) is 15 or less, instead of at full price on every step.\n2) While building ?? stacks on large recipes, use ?? (no CP) instead of ?? when durability allows.\n3) Use Material Miracle only on ?? / ?? / ?? steps, so it does not reroll a better condition.\n4) During ?? with steps to spare, on ?? use ?? instead of ??.\n5) When ?? is being held for ??, a ?? step goes to a touch first.\nRules 2, 4 and 5 only apply to large recipes (quality target large relative to your CP). Offline measurement: more gold stars on two-step Cosmic Exploration missions and more full-quality final items; no recipe got worse. Off: as before.".Loc(
+            Condition.Pliant.ToLocalizedString(), Skills.Manipulation.NameOfAction(),
+            Buffs.InnerQuiet.NameOfBuff(), Skills.HastyTouch.NameOfAction(), Skills.PrudentTouch.NameOfAction(),
+            Condition.Normal.ToLocalizedString(), Condition.GoodOmen.ToLocalizedString(), Condition.Poor.ToLocalizedString(),
+            Skills.MuscleMemory.NameOfAction(), Condition.Good.ToLocalizedString(), Skills.TricksOfTrade.NameOfAction(), Skills.IntensiveSynthesis.NameOfAction(),
+            Skills.TrainedPerfection.NameOfAction(), Skills.PreparatoryTouch.NameOfAction(), Condition.Good.ToLocalizedString()));
         changed |= ImGui.Checkbox("Recipes where CP cannot max out ??: use ?? while building ?? stacks".Loc(QualityString, Skills.Innovation.NameOfAction(), Buffs.InnerQuiet.NameOfBuff()), ref InnovationWhileBuildingIQ);
         ImGuiComponents.HelpMarker("Decided when the craft starts, from the quality target, your Control and your CP. Recipes you can usually max out are not affected.".Loc());
         changed |= ImGui.Checkbox("Max out Ishgard Restoration recipes instead of just hitting max breakpoint".Loc(), ref MaxIshgardRecipes);

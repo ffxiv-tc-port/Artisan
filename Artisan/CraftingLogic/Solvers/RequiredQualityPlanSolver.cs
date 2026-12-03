@@ -170,9 +170,13 @@ public sealed class RequiredQualityPlanSolver : Solver
     /// Backloaded＝進展開始增加之後品質不再增加（大進展提早完工也不會截掉品質）。
     /// </summary>
     public static NormalOutcome EvaluateNormal(CraftState craft, Skills[] plan)
+        => EvaluateNormal(craft, plan, Simulator.CreateInitial(craft, craft.InitialQuality));
+
+    /// <summary>同上，但從 <paramref name="start"/>（例：實機開工那一步）起算，狀態一律當通常。</summary>
+    public static NormalOutcome EvaluateNormal(CraftState craft, Skills[] plan, StepState start)
     {
         var solver = new RequiredQualityPlanSolver(plan);
-        var cur = Simulator.CreateInitial(craft, craft.InitialQuality) with { Condition = CraftData.Condition.Normal };
+        var cur = start with { Condition = CraftData.Condition.Normal };
         var progressStarted = false;
         var backloaded = true;
         while (Simulator.Status(craft, cur) == Simulator.CraftStatus.InProgress)
@@ -218,6 +222,49 @@ public sealed class RequiredQualityPlanSolver : Solver
             cur = next with { Condition = CraftData.Condition.Normal };
         }
         return min;
+    }
+
+    /// <summary>
+    /// 不後置進展的計畫照放時，最後一步加品質（含）之前的進展上界：全通常照放的每步進展 ×1.5（大進展），
+    /// 當下沒有崇敬的再 ×1.5（長持續可能延長崇敬），堅信沒被製作吃到就過期的，之後第一步製作再 ×2（長持續可能延長它）。
+    /// 上界 &lt; 需要進展＝狀態怎麼出都不會在最後一步加品質之前就做完。全通常照放有步驟放不了（跳步）時算不出來，回 -1。
+    /// </summary>
+    public static int EarlyFinishBound(CraftState craft, Skills[] plan, StepState start)
+    {
+        var cur = start with { Condition = Condition.Normal };
+        var bounds = new System.Collections.Generic.List<double>();
+        var lastQuality = -1;
+        var muscleMemoryLapsed = false;
+        foreach (var planned in plan)
+        {
+            if (Simulator.Status(craft, cur) != Simulator.CraftStatus.InProgress)
+                break;
+            var action = MacroSolver.PrudentSwapWasteNot(cur, planned);
+            if (action is Skills.None or Skills.MaterialMiracle)
+                continue;
+            if (!Simulator.CanUseAction(craft, cur, action))
+                return -1;
+            var (res, next) = Simulator.Execute(craft, cur, action, 0, 1);
+            if (res == Simulator.ExecuteResult.CantUse)
+                return -1;
+            var gain = next.Progress - cur.Progress;
+            var bound = gain * 1.5 * (cur.VenerationLeft > 0 ? 1 : 1.5);
+            if (gain > 0 && muscleMemoryLapsed)
+            {
+                bound *= 2;
+                muscleMemoryLapsed = false;
+            }
+            if (cur.MuscleMemoryLeft > 0 && next.MuscleMemoryLeft == 0 && gain == 0)
+                muscleMemoryLapsed = true;
+            if (next.Quality > cur.Quality)
+                lastQuality = bounds.Count;
+            bounds.Add(bound);
+            cur = next with { Condition = Condition.Normal };
+        }
+        var sum = 0.0;
+        for (var i = 0; i <= lastQuality; ++i)
+            sum += bounds[i];
+        return (int)Math.Ceiling(sum);
     }
 
     /// <summary>計畫走完還沒做完的那一次說明；讀走即清，一場最多一次。</summary>

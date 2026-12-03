@@ -22,6 +22,8 @@ namespace Artisan.CraftingLogic;
 /// 契約：解用固定旗標（後置進展；專精才加專心致志與快速改革；不確保可靠度）另外求、只存在這裡（RaphaelSolverCacheV3 的鍵不含求解旗標）。
 /// 全通常狀態做不到必要品質、解不是後置進展、狀態池有最高品質／低品質、現行設定把奇蹟之材用在這件、開工前沒求完或求不出來
 /// ⇒ 照舊用專家解算器，由呼叫端記一行 Information、聊天欄說一次（<see cref="NoticeFallbackOnce"/>）；非專精、只差一次高品質加工補得回來的（RequiredQualityPlanAdaptOnGood）改走臨場調整模式。永遠不擋開工；開工前最多等 <see cref="WaitLimit"/>。除背景求解外只在框架執行緒呼叫。
+/// RequiredQualityPlanTryNoBackload：後置進展解全通常不夠時，再求一份不後置進展的解（Entries 鍵多 <see cref="NoBackloadSuffix"/>），
+/// 全通常做得到、提早完工上界 &lt; 需要進展、用到的專精技能開工時放得出來才照放；否則照上面的規則。兩次求解合計仍只等 <see cref="WaitLimit"/>。
 /// </summary>
 internal static partial class RequiredQualityPlan
 {
@@ -57,6 +59,8 @@ internal static partial class RequiredQualityPlan
 
     private static string Key(CraftState craft)
         => $"{RaphaelCache.GetFailureKey(craft)}/{(craft.Specialist ? "S" : "-")}{(craft.UnlockedManipulation ? "M" : "-")}";
+
+    private const string NoBackloadSuffix = "/F";
 
     private static string Stats(CraftState craft) => $"{craft.StatCraftsmanship}/{craft.StatControl}/{craft.StatCP}{(craft.Specialist ? " 專精" : "")}";
 
@@ -94,8 +98,35 @@ internal static partial class RequiredQualityPlan
             Svc.Log.Information($"[ExpertSolver] 必要品質中間素材 {recipeId}：開工前先用目前的能力值 {Stats(craft)} 求 Raphael 後置進展解，最多等 {WaitLimit.TotalSeconds:0} 秒。");
             return false;
         }
-        return entry.State != State.Pending || Environment.TickCount64 - entry.StartTick > (long)WaitLimit.TotalMilliseconds;
+        if (entry.State == State.Pending)
+            return Environment.TickCount64 - entry.StartTick > (long)WaitLimit.TotalMilliseconds;
+        return !cfg.RequiredQualityPlanTryNoBackload || CheckNoBackloadBeforeStart(craft, key, entry);
     }
+
+    // 後置進展解已求完、全通常差一點時：再求不後置進展的解。等待從後置進展解開始求算起合計 WaitLimit（那份是很久以前求的才從這份算起）。
+    private static bool CheckNoBackloadBeforeStart(CraftState craft, string key, Entry entry)
+    {
+        if (entry.State != State.Ready)
+            return true;
+        var outcome = RequiredQualityPlanSolver.EvaluateNormal(craft, entry.Steps);
+        if (!outcome.Backloaded || !outcome.Done || outcome.Quality >= craft.CraftRequiredQuality)
+            return true;
+        var noKey = key + NoBackloadSuffix;
+        if (!Entries.TryGetValue(noKey, out var noEntry))
+        {
+            Start(craft, noKey, false);
+            if (!Entries.TryGetValue(noKey, out noEntry) || noEntry.State != State.Pending)
+                return true;
+            Svc.Log.Information($"[ExpertSolver] 必要品質中間素材 {craft.RecipeId}：後置進展解全通常 {outcome.Quality} < 必要品質 {craft.CraftRequiredQuality}，"
+                + $"再求一份不後置進展的解（能力值 {Stats(craft)}），最多再等 {Math.Max(0, WaitDeadline(entry, noEntry) - Environment.TickCount64) / 1000.0:0} 秒。");
+            return false;
+        }
+        return noEntry.State != State.Pending || Environment.TickCount64 > WaitDeadline(entry, noEntry);
+    }
+
+    private static long WaitDeadline(Entry backloaded, Entry noBackload)
+        => (noBackload.StartTick - backloaded.StartTick <= (long)WaitLimit.TotalMilliseconds ? backloaded.StartTick : noBackload.StartTick)
+           + (long)WaitLimit.TotalMilliseconds;
 
     private static bool UsesExpertSolver(CraftState craft)
     {
@@ -171,7 +202,19 @@ internal static partial class RequiredQualityPlan
         }
         else if (outcome.Quality < required)
         {
-            note = back + $"全通常狀態下最終品質 {outcome.Quality} < 必要品質 {required}（能力值 {Stats(craft)}）。";
+            var noBackWhy = "";
+            if (cfg.RequiredQualityPlanTryNoBackload)
+            {
+                var noBack = TryCreateNoBackload(craft, initialStep, key, out noBackWhy);
+                if (noBack != null)
+                {
+                    note = $"{head}：後置進展解全通常 {outcome.Quality} < 必要品質 {required}（能力值 {Stats(craft)}），{noBackWhy}"
+                        + (craft.MissionHasMaterialMiracle ? "，奇蹟之材留給成品。" : "。");
+                    return noBack;
+                }
+                noBackWhy = $"（{noBackWhy}）";
+            }
+            note = back + $"全通常狀態下最終品質 {outcome.Quality} < 必要品質 {required}（能力值 {Stats(craft)}）{noBackWhy}。";
             fallback = new(FallbackReason.NormalQualityShort, outcome.Quality);
             // 專精的專家解算器有設計變動與專心致志，離線量測成功率遠高於固定巨集＋臨場調整（36408：約 99% 對 79%）。
             if (cfg.RequiredQualityPlanAdaptOnGood && craft.Specialist)
@@ -183,7 +226,7 @@ internal static partial class RequiredQualityPlan
                 {
                     note = $"{head}：全通常差 {required - outcome.Quality} 點（{outcome.Quality} < {required}，能力值 {Stats(craft)}），任一步加工遇到高品質至少多 {gain} 點"
                         + $"，改走固定巨集＋遇高品質臨場調整（{entry.Steps.Length} 步；沒遇到時仍可能失敗"
-                        + (craft.MissionHasMaterialMiracle ? "，奇蹟之材留給成品）" : "）");
+                        + (craft.MissionHasMaterialMiracle ? "，奇蹟之材留給成品）" : "）") + noBackWhy;
                     fallback = new(FallbackReason.NormalQualityShortAdaptive, outcome.Quality);
                     return new RequiredQualityPlanSolver(entry.Steps, required);
                 }
@@ -197,6 +240,69 @@ internal static partial class RequiredQualityPlan
             return new RequiredQualityPlanSolver(entry.Steps);
         }
         return null;
+    }
+
+    /// <summary>
+    /// 不後置進展的解：照放的條件全部成立才回傳解算器（<paramref name="why"/>＝照放的說明），否則 null（<paramref name="why"/>＝沒走的原因）。
+    /// 一律從實機開工那一步算（專精技能是否放得出來看遊戲給的狀態）；不臨場調整：全通常已做到，狀態只會讓結果不差於預測。
+    /// </summary>
+    private static Solver? TryCreateNoBackload(CraftState craft, StepState initialStep, string key, out string why)
+    {
+        var noKey = key + NoBackloadSuffix;
+        if (!Entries.TryGetValue(noKey, out var entry))
+        {
+            Start(craft, noKey, false);
+            why = Entries.TryGetValue(noKey, out entry) && entry.State == State.Failed
+                ? $"不後置進展的解求不出來：{entry.Failure}"
+                : "開工前沒有不後置進展的解，已送出求解，求完之後的下一件起生效";
+            return null;
+        }
+        if (entry.State == State.Pending)
+        {
+            why = "不後置進展的解開工前沒求完";
+            return null;
+        }
+        if (entry.State == State.Failed)
+        {
+            why = $"不後置進展的解求不出來：{entry.Failure}";
+            return null;
+        }
+        var required = craft.CraftRequiredQuality;
+        if (SpecialistActionsUnavailable(entry.Steps, initialStep) is { Length: > 0 } missing)
+        {
+            why = $"不後置進展的解要用{missing}";
+            return null;
+        }
+        var outcome = RequiredQualityPlanSolver.EvaluateNormal(craft, entry.Steps, initialStep);
+        if (!outcome.Done || outcome.Quality < required)
+        {
+            why = !outcome.Done ? "不後置進展的解全通常做不完" : $"不後置進展的解全通常也只有 {outcome.Quality}";
+            return null;
+        }
+        var bound = RequiredQualityPlanSolver.EarlyFinishBound(craft, entry.Steps, initialStep);
+        if (bound < 0 || bound >= craft.CraftProgress)
+        {
+            why = bound < 0 ? "不後置進展的解全通常照放有步驟放不了，算不出提早完工上界"
+                : $"不後置進展的解可能因大進展提早完工（最後一步加品質之前的進展上界 {bound} ≥ 需要進展 {craft.CraftProgress}）";
+            return null;
+        }
+        why = $"改走不後置進展的固定巨集（{entry.Steps.Length} 步，全通常最低 {outcome.Quality} ≥ {required}，最後一步加品質之前的進展上界 {bound} < 需要進展 {craft.CraftProgress}）";
+        return new RequiredQualityPlanSolver(entry.Steps);
+    }
+
+    // 專心致志、快速改革、設計變動各耗一張能工巧匠圖紙；開工那一步的設計變動次數＝min(3, 圖紙數)。
+    private static string SpecialistActionsUnavailable(Skills[] plan, StepState start)
+    {
+        var heartAndSoul = plan.Count(a => a == Skills.HeartAndSoul);
+        var quickInnovation = plan.Count(a => a == Skills.QuickInnovation);
+        var delineations = heartAndSoul + quickInnovation + plan.Count(a => a == Skills.CarefulObservation);
+        if (heartAndSoul > 0 && !start.HeartAndSoulAvailable)
+            return "專心致志，但現在放不了";
+        if (quickInnovation > start.QuickInnoLeft)
+            return "快速改革，但現在放不了";
+        if (delineations > start.CarefulObservationLeft)
+            return $"能工巧匠圖紙 {delineations} 張，開工時只確認得到 {start.CarefulObservationLeft} 張";
+        return "";
     }
 
     // 只在框架執行緒呼叫（開工那一刻）。
@@ -267,7 +373,7 @@ internal static partial class RequiredQualityPlan
         }
     }
 
-    private static void Start(CraftState craft, string key)
+    private static void Start(CraftState craft, string key, bool backloadProgress = true)
     {
         if (Entries.Count >= EntryLimit)
             foreach (var kv in Entries)
@@ -279,9 +385,9 @@ internal static partial class RequiredQualityPlan
             Entries[key] = Failed("找不到 raphael-cli.exe");
             return;
         }
-        var solveConfig = new RaphaelSolutionConfig { BackloadProgress = true, HeartAndSoul = craft.Specialist, QuickInno = craft.Specialist };
+        var solveConfig = new RaphaelSolutionConfig { BackloadProgress = backloadProgress, HeartAndSoul = craft.Specialist, QuickInno = craft.Specialist };
         var args = RaphaelCache.SolveArguments(craft, solveConfig, true, P.Config.RaphaelSolverConfig.MaximumThreads, out var backload);
-        if (!backload)
+        if (backloadProgress && !backload)
         {
             Entries[key] = Failed("第 1 步閒靜就補滿品質，求解不後置進展");
             return;
@@ -291,13 +397,13 @@ internal static partial class RequiredQualityPlan
         var timeout = TimeSpan.FromMinutes(Math.Max(1, P.Config.RaphaelSolverConfig.TimeOutMins));
         var chain = craft.Recipe.MissionChainOf();
         var label = chain.IsFinal(craft.RecipeId) ? "連續製作任務成品" : chain.IsIntermediate(craft.RecipeId) ? "必要品質中間素材" : CosmicLabel;
-        Task.Run(() => Solve(key, craft, args, timeout, start, label));
+        Task.Run(() => Solve(key, craft, args, timeout, start, label, backload));
     }
 
     private static Entry Failed(string why) => new(State.Failed, [], why, Environment.TickCount64);
 
     // 背景執行緒：不讀 P.Config，例外一律收成失敗。
-    private static void Solve(string key, CraftState craft, string args, TimeSpan timeout, long start, string label)
+    private static void Solve(string key, CraftState craft, string args, TimeSpan timeout, long start, string label, bool backload)
     {
         Entry result;
         try
@@ -329,7 +435,7 @@ internal static partial class RequiredQualityPlan
                     result = Failed($"raphael-cli 離開碼 {process.ExitCode}：{error.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) ?? ""}");
                 else
                 {
-                    var steps = RaphaelCache.NewSolution(key, craft, output, true).Steps.Select(s => s.Action).Where(a => a != Skills.None).ToArray();
+                    var steps = RaphaelCache.NewSolution(key, craft, output, backload).Steps.Select(s => s.Action).Where(a => a != Skills.None).ToArray();
                     result = steps.Length > 0 ? new(State.Ready, steps, "", start) : Failed("raphael-cli 沒有給出解");
                 }
             }
@@ -339,9 +445,10 @@ internal static partial class RequiredQualityPlan
             result = Failed(ex.Message);
         }
         Entries[key] = result;
+        var kind = backload ? "後置進展解" : "不後置進展的解";
         if (!Shutdown.IsCancellationRequested)
             Svc.Log.Information(result.State == State.Ready
-                ? $"[ExpertSolver] {label} {craft.RecipeId} 的 Raphael 後置進展解求完：{result.Steps.Length} 步，{(Environment.TickCount64 - start) / 1000.0:0.0} 秒（能力值 {Stats(craft)}）。"
-                : $"[ExpertSolver] {label} {craft.RecipeId} 的 Raphael 後置進展解求不出來：{result.Failure}（能力值 {Stats(craft)}）。");
+                ? $"[ExpertSolver] {label} {craft.RecipeId} 的 Raphael {kind}求完：{result.Steps.Length} 步，{(Environment.TickCount64 - start) / 1000.0:0.0} 秒（能力值 {Stats(craft)}）。"
+                : $"[ExpertSolver] {label} {craft.RecipeId} 的 Raphael {kind}求不出來：{result.Failure}（能力值 {Stats(craft)}）。");
     }
 }

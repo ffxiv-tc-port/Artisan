@@ -84,6 +84,9 @@ public class ExpertSolverSettings
     public bool LowDurabilitySturdyPrudent = true; // before 10 iq, very low durability and no manipulation: on sturdy, prudent touch / prudent synthesis (3 durability) instead of observing
     public bool LowDurabilityNoIdleObserve = false; // same situation: stop observing for pliant; primed manipulation, otherwise full-price repair right away (fewer steps, slightly lower success)
     public bool QuickInnovationWaitForIQ = true; // specialist: quick innovation waits for 3 iq stacks unless it finishes quality; at 10 iq it replaces tricks on good
+    public bool ConditionTweaks2 = true; // expert recipes: four more condition rules (see ExpertSolver.ConditionTweaks2Rule); off = as before
+    // 非 public＝不存檔、不進 UI；只給 ExplainRules 逐條關掉比對用。
+    internal ExpertSolver.ConditionTweaks2Rule ConditionTweaks2Off;
     // 宇宙連續製作任務（MissionChainOf 不是 default）的兩道專家配方改用任務鏈設定組，蓋掉的欄位見 ExpertSolver.EffectiveConfig。
     public bool MissionChainSettings = true;
 
@@ -188,6 +191,8 @@ public class ExpertSolverSettings
         changed |= ImGui.Checkbox("Specialist: keep ?? until ?? has 3 stacks (unless it finishes ??); at 10 stacks use it instead of ?? on ??".Loc(
             Skills.QuickInnovation.NameOfAction(), Buffs.InnerQuiet.NameOfBuff(), QualityString, Skills.TricksOfTrade.NameOfAction(), Condition.Good.ToLocalizedString()), ref QuickInnovationWaitForIQ);
         ImGuiComponents.HelpMarker("At low stacks it adds little quality. Offline measurement: success rate unchanged or slightly higher, 0.2~0.4 fewer steps per craft. Off: as before.".Loc());
+        changed |= ImGui.Checkbox("Expert recipes: make better use of conditions (four rules, see help)".Loc(), ref ConditionTweaks2);
+        ImGuiComponents.HelpMarker(ConditionTweaks2Help());
         changed |= ImGui.Checkbox("Recipes where CP cannot max out ??: use ?? while building ?? stacks".Loc(QualityString, Skills.Innovation.NameOfAction(), Buffs.InnerQuiet.NameOfBuff()), ref InnovationWhileBuildingIQ);
         ImGuiComponents.HelpMarker("Decided when the craft starts, from the quality target, your Control and your CP. Recipes you can usually max out are not affected.".Loc());
         changed |= ImGui.Checkbox("Max out Ishgard Restoration recipes instead of just hitting max breakpoint".Loc(), ref MaxIshgardRecipes);
@@ -221,6 +226,13 @@ public class ExpertSolverSettings
         }
         return changed;
     }
+
+    private static string ConditionTweaks2Help()
+        => "1) Recipes with required quality: if the quality phase starts with durability (counting ??) at 25 or less, use ?? first so the following ?? costs no durability.\n2) Before the quality phase, on ??: use ?? once at least 50 durability is missing (before: 55; on 60-durability recipes that is durability 10 or less).\n3) Recipes with required quality, still short of ?? and ?? under 10 stacks: on ?? / ??, use ?? first and leave ?? to the next step.\n4) Recipes without required quality, ?? under 10 stacks: on ??, use ?? instead of ?? when CP allows.\nOffline measurement: required-quality Cosmic Exploration recipes succeed 0.1~2.3 points more often, other expert recipes reach full quality 0.2~1.4 points more often, 0.2~0.7 fewer steps per craft. Final items crafted without Material Miracle reach full quality more often but fail to finish 0.1~0.2 points more often (rule 4). Off: as before.".Loc(
+            Skills.Manipulation.NameOfAction(), Skills.TrainedPerfection.NameOfAction(), Skills.PreparatoryTouch.NameOfAction(),
+            Condition.Pliant.ToLocalizedString(), Skills.ImmaculateMend.NameOfAction(),
+            ProgressString, Buffs.InnerQuiet.NameOfBuff(), Condition.Good.ToLocalizedString(), Condition.Excellent.ToLocalizedString(), Skills.PreciseTouch.NameOfAction(), ProgressString,
+            Buffs.InnerQuiet.NameOfBuff(), Condition.Primed.ToLocalizedString(), Skills.Innovation.NameOfAction(), Skills.Observe.NameOfAction());
 
     // 列出的欄位與值必須和 ExpertSolver.EffectiveConfig 的任務鏈覆寫一致；選項名稱沿用上面勾選的同一份翻譯。
     private static string MissionChainHelp()

@@ -158,6 +158,10 @@ public class ExpertSolver : Solver
     public static Recommendation SolveNextStep(ExpertSolverSettings cfg, CraftState craft, StepState step)
     {
         var rec = SolveNextStepCore(cfg, craft, step);
+        if (Tweaks2(cfg, craft, ConditionTweaks2Rule.PrimedInnovation) && !IsRequiredQualityExpert(craft) && step.MuscleMemoryLeft == 0 && step.IQStacks < 10
+            && step.Condition == Condition.Primed && rec.Action == Skills.Observe && step.InnovationLeft == 0
+            && step.RemainingCP >= Simulator.GetCPCost(step, Skills.Innovation) + PrimedInnovationSpareCP && CU(craft, step, Skills.Innovation))
+            rec = new(Skills.Innovation, rec.Comment + " (primed innovation instead of observe)");
         // 快速改革（專精、每場一次、不推進步數也不換狀態）：高品質／最高品質要放加工又沒有改革時先放。
         // 比爾格的祝福與工匠的絕技生效中不放：量過前者沒有更好，後者會打斷絕技接改革的那條路。
         if (cfg.QuickInnovationOnGood && craft.CraftExpert && step.Condition is Condition.Good or Condition.Excellent && step.InnovationLeft == 0 && !step.TrainedPerfectionActive
@@ -300,6 +304,27 @@ public class ExpertSolver : Solver
         => ConditionTweaksBigRecipe(cfg, craft) && step.Condition != Condition.Pliant
         && step.Durability - Simulator.GetDurabilityCost(step, Skills.HastyTouch) + (step.ManipulationLeft > 0 ? 5 : 0) > 10 && CU(craft, step, Skills.HastyTouch);
 
+    // ConditionTweaks2 的四條規則（各自的觸發點在解算流程裡就地判斷）；只在專家配方。
+    // 範圍是量出來的：T、G 限必要品質配方，P 限沒有必要品質的配方（範圍外量過會變差）。
+    [Flags]
+    internal enum ConditionTweaks2Rule
+    {
+        None = 0,
+        LowDuraTrainedPerfection = 1, // T：開始衝品質時耐久低，先放工匠的絕技
+        PliantImmaculateMend = 2, // I：高效時巧奪天工門檻 ＋55 → ＋50
+        GoodPreciseBeforeProgress = 4, // G：還缺進展時的高品質先給集中加工
+        PrimedInnovation = 8, // P：長持續要觀察時改放改革
+    }
+
+    private static bool Tweaks2(ExpertSolverSettings cfg, CraftState craft, ConditionTweaks2Rule rule)
+        => cfg.ConditionTweaks2 && craft.CraftExpert && (cfg.ConditionTweaks2Off & rule) == 0;
+
+    // T：絕技原本要等闊步＋改革，但耐久＋5×掌握 ≤20 時不放闊步，絕技就永遠等不到。
+    private const int LowDuraTrainedPerfectionEffectiveDurability = 25;
+    // I：用「補得回多少」而不是耐久下限，低耐久上限的配方才不會被套到（量過用耐久下限會大幅變差）。
+    private const int PliantImmaculateMendMinGain = 50;
+    private const int PrimedInnovationSpareCP = 60;
+
     /// <summary>
     /// 這道配方實際用的設定（要覆寫時回傳複本，不動使用者那份）；專家配方上的每個專家解算器入口都要先過這裡：
     /// 必要品質＋低進展的配方強制打開 MidFinishProgressBeforeQuality；
@@ -409,6 +434,18 @@ public class ExpertSolver : Solver
             rules.Add(("耐久很低、沒有掌握時不觀察等高效：長持續放掌握、其他狀態直接原價補耐久", c => c.LowDurabilityNoIdleObserve = false));
         if (cfg.QuickInnovationWaitForIQ && cfg.QuickInnovationOnGood && craft.Specialist)
             rules.Add(($"快速改革留到內靜 {QuickInnovationMinIQ} 層以上，內靜 10 層遇高品質改放它不放秘訣", c => c.QuickInnovationWaitForIQ = false));
+        if (cfg.ConditionTweaks2)
+        {
+            void AddTweak(string name, ConditionTweaks2Rule rule) => rules.Add((name, c => c.ConditionTweaks2Off |= rule));
+            if (IsRequiredQualityExpert(craft))
+            {
+                AddTweak($"開始衝品質時耐久（含掌握）≤{LowDuraTrainedPerfectionEffectiveDurability} 先放工匠的絕技", ConditionTweaks2Rule.LowDuraTrainedPerfection);
+                AddTweak("還缺進展、內靜未滿 10 層時遇高品質先放集中加工", ConditionTweaks2Rule.GoodPreciseBeforeProgress);
+            }
+            else
+                AddTweak("內靜未滿 10 層、原本要觀察時遇長持續改放改革", ConditionTweaks2Rule.PrimedInnovation);
+            AddTweak($"衝品質前遇高效，缺 {PliantImmaculateMendMinGain} 耐久以上就用巧奪天工", ConditionTweaks2Rule.PliantImmaculateMend);
+        }
         if (step.Index == 1)
         {
             var lines = new List<string>();
@@ -550,6 +587,11 @@ public class ExpertSolver : Solver
         if (cfg.PliantRepairBeforeIQ && craft.CraftExpert && step.Condition == Condition.Pliant && !step.MaterialMiracleActive && !step.TrainedPerfectionActive
             && SolveMidDurabilityPreQuality(cfg, craft, step, availableCP, allowObserveOnLowDura, progressDeficit > 0) is var pliantRepair && pliantRepair != Skills.None)
             return new(pliantRepair, "mid pre quality: pliant durability first");
+        // G：高品質拿去集中加工（品質 ×1.75、2 層內靜），進展交給下一步；沒有必要品質的配方量過做完率會降，所以不套。
+        if (Tweaks2(cfg, craft, ConditionTweaks2Rule.GoodPreciseBeforeProgress) && IsRequiredQualityExpert(craft) && progressDeficit > 0 && step.IQStacks < 10
+            && step.Condition is Condition.Good or Condition.Excellent && allowPrecise
+            && step.Durability > Simulator.GetDurabilityCost(step, Skills.PreciseTouch) && CU(craft, step, Skills.PreciseTouch))
+            return new(Skills.PreciseTouch, "mid pre quality: good precise before progress");
         if (progressDeficit > 0 && SolveMidHighPriorityProgress(cfg, craft, step, allowGoodIntensive, cfg.MidFinishProgressBeforeQuality) is var highPrioProgress && highPrioProgress != Skills.None)
             return new(SafeCraftAction(craft, step, highPrioProgress), "mid pre quality: high-prio progress");
         // 高效狀態的半價補耐久比冒進值得;其餘(含 Primed 掌握、不急的補耐久)延後一步。
@@ -673,7 +715,11 @@ public class ExpertSolver : Solver
         // - gs is a good way to spend pliant if we don't need dura and don't have inno up, even if we're going to use 100p touches
         // as a conclusion, we use gs if we have enough dura or we have pliant
         // TODO: is it a good idea to use gs on primed? it's only marginally useful (if we get pliant on next step), primed inno is a free ~9cp
-        if (cfg.MidGSBeforeInno && step.Condition != Condition.Primed && (step.Condition == Condition.Pliant || effectiveDura > 20) && freeCP >= Simulator.GetCPCost(step, Skills.GreatStrides) + 18 + 7 + 18 && CU(craft, step, Skills.GreatStrides))
+        var lowDuraTP = Tweaks2(cfg, craft, ConditionTweaks2Rule.LowDuraTrainedPerfection) && HoldTrainedPerfection(cfg, craft) && step.TrainedPerfectionAvailable
+            && effectiveDura <= LowDuraTrainedPerfectionEffectiveDurability;
+        if (lowDuraTP && !step.TrainedPerfectionActive && CU(craft, step, Skills.TrainedPerfection))
+            return new(Skills.TrainedPerfection, "mid start quality: low dura trained perfection");
+        if (cfg.MidGSBeforeInno && step.Condition != Condition.Primed && (step.Condition == Condition.Pliant || effectiveDura > 20 || lowDuraTP) && freeCP >= Simulator.GetCPCost(step, Skills.GreatStrides) + 18 + 7 + 18 && CU(craft, step, Skills.GreatStrides))
             return new(Skills.GreatStrides, "mid start quality");
         // just inno and react to what happens...
         return new(Skills.Innovation, "mid start quality");
@@ -894,6 +940,10 @@ public class ExpertSolver : Solver
         {
             // see if we can utilize pliant for manip/mm
             if (step.Durability + 55 + (step.ManipulationLeft > 0 ? 5 : 0) <= craft.CraftDurability && CU(craft, step, Skills.ImmaculateMend))
+                return Skills.ImmaculateMend;
+            // 只在高效：沒有高效的配方走的是原價補耐久，量過套用會做爛。
+            if (Tweaks2(cfg, craft, ConditionTweaks2Rule.PliantImmaculateMend) && step.Condition == Condition.Pliant
+                && step.Durability + PliantImmaculateMendMinGain + (step.ManipulationLeft > 0 ? 5 : 0) <= craft.CraftDurability && CU(craft, step, Skills.ImmaculateMend))
                 return Skills.ImmaculateMend;
             if (step.ManipulationLeft <= 1 && availableCP >= Simulator.GetCPCost(step, Skills.Manipulation) && CU(craft, step, Skills.Manipulation))
                 return Skills.Manipulation;

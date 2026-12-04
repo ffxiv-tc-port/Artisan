@@ -385,6 +385,10 @@ public class ExpertSolver : Solver
             rules.Add(("CP不夠做滿品質的配方在累積內靜時放改革", c => c.InnovationWhileBuildingIQ = false));
         if (cfg.ConditionTweaks)
             rules.Add((ConditionTweaksRuleName, c => c.ConditionTweaks = false));
+        if (cfg.LowDurabilitySturdyPrudent)
+            rules.Add(("耐久很低、沒有掌握時結實放儉約加工／儉約製作，不觀察", c => c.LowDurabilitySturdyPrudent = false));
+        if (cfg.LowDurabilityNoIdleObserve)
+            rules.Add(("耐久很低、沒有掌握時不觀察等高效：長持續放掌握、其他狀態直接原價補耐久", c => c.LowDurabilityNoIdleObserve = false));
         if (step.Index == 1)
         {
             var lines = new List<string>();
@@ -885,6 +889,9 @@ public class ExpertSolver : Solver
             return Skills.Manipulation;
 
         var criticalDurabilityThreshold = step.Condition != Condition.Sturdy ? 10 : 5;
+        if (craft.CraftExpert && step.ManipulationLeft == 0 && step.Durability <= criticalDurabilityThreshold && cfg.MidBaitPliantWithObservePreQuality && craft.ConditionFlags.HasFlag(ConditionFlags.Pliant)
+            && LowDurabilityAction(cfg, craft, step, availableCP, wantProgress) is var low && low != Skills.None)
+            return low;
         var wantObserveOnLowDura = allowObserveOnLowDura && step.Condition switch
         {
             Condition.Normal or Condition.Good or Condition.GoodOmen or Condition.Primed => true, // these are all 'observable'
@@ -911,6 +918,49 @@ public class ExpertSolver : Solver
     }
 
     private const int NoEarlyPrimedManipMinDurability = 60;
+
+    /// 耐久很低、沒有掌握、原本要觀察等高效（MidBaitPliantWithObservePreQuality）時的替代；None＝照原本流程。
+    /// 結實：儉約加工／儉約製作只耗 3 耐久，之後補耐久（多半是巧奪天工）照樣補滿，等於白賺一次內靜或進展。
+    /// 其餘（LowDurabilityNoIdleObserve）：不再等高效，長持續放掌握、其他狀態原價補耐久；省步數但多花 CP，量過成功率略降 ⇒ 預設關。
+    private static Skills LowDurabilityAction(ExpertSolverSettings cfg, CraftState craft, StepState step, int availableCP, bool wantProgress)
+    {
+        if (step.Condition == Condition.Sturdy && cfg.LowDurabilitySturdyPrudent)
+        {
+            var wantIQ = step.IQStacks < 10 && !(wantProgress && cfg.MidFinishProgressBeforeQuality);
+            if (wantIQ && step.Durability > Simulator.GetDurabilityCost(step, Skills.PrudentTouch) && availableCP >= Simulator.GetCPCost(step, Skills.PrudentTouch) && CU(craft, step, Skills.PrudentTouch))
+                return Skills.PrudentTouch;
+            if (wantProgress && step.Durability > Simulator.GetDurabilityCost(step, Skills.PrudentSynthesis) && availableCP >= Simulator.GetCPCost(step, Skills.PrudentSynthesis) && CU(craft, step, Skills.PrudentSynthesis))
+                return SafeCraftAction(craft, step, Skills.PrudentSynthesis);
+        }
+        if (!cfg.LowDurabilityNoIdleObserve)
+            return Skills.None;
+        if (step.Condition == Condition.Primed && cfg.MidPrimedManipPreQuality && availableCP >= Simulator.GetCPCost(step, Skills.Manipulation) && CU(craft, step, Skills.Manipulation))
+            return Skills.Manipulation;
+        if (step.Condition is Condition.Pliant or Condition.Good or Condition.Excellent)
+            return Skills.None;
+        return FullPriceRepair(craft, step, availableCP);
+    }
+
+    // 巧奪天工／掌握／精修裡「每 CP 回最多耐久」的那個（掌握算 8 回合共 40）；都付不起回 None。
+    private static Skills FullPriceRepair(CraftState craft, StepState step, int availableCP)
+    {
+        bool Ok(Skills s) => availableCP >= Simulator.GetCPCost(step, s) && CU(craft, step, s);
+        var missing = craft.CraftDurability - step.Durability;
+        var best = Skills.None;
+        double bestRate = 0;
+        void Consider(Skills s, int gain)
+        {
+            if (!Ok(s))
+                return;
+            var rate = (double)gain / Simulator.GetCPCost(step, s);
+            if (rate > bestRate)
+                (best, bestRate) = (s, rate);
+        }
+        Consider(Skills.ImmaculateMend, missing);
+        Consider(Skills.Manipulation, 40);
+        Consider(Skills.MastersMend, Math.Min(30, missing));
+        return best;
+    }
 
     private static Skills SolveMidDurabilityStartQuality(ExpertSolverSettings cfg, CraftState craft, StepState step, int availableCP)
     {

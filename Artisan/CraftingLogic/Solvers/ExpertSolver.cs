@@ -161,9 +161,27 @@ public class ExpertSolver : Solver
         // 快速改革（專精、每場一次、不推進步數也不換狀態）：高品質／最高品質要放加工又沒有改革時先放。
         // 比爾格的祝福與工匠的絕技生效中不放：量過前者沒有更好，後者會打斷絕技接改革的那條路。
         if (cfg.QuickInnovationOnGood && craft.CraftExpert && step.Condition is Condition.Good or Condition.Excellent && step.InnovationLeft == 0 && !step.TrainedPerfectionActive
-            && IsQualityTouch(rec.Action) && CU(craft, step, Skills.QuickInnovation))
+            && IsQualityTouch(rec.Action) && CU(craft, step, Skills.QuickInnovation) && !QuickInnovationWaits(cfg, craft, step, rec.Action))
             return new(Skills.QuickInnovation, $"quick innovation before {rec.Action}");
+        // 留下來的快速改革在內靜 10 層遇高品質時取代秘訣，後面接集中加工；CP 只算到之後還付得起集中加工＋闊步＋改革＋比爾格。
+        if (cfg.QuickInnovationOnGood && cfg.QuickInnovationWaitForIQ && craft.CraftExpert && rec.Action == Skills.TricksOfTrade && step.Condition is Condition.Good or Condition.Excellent
+            && step.InnovationLeft == 0 && !step.TrainedPerfectionActive && step.IQStacks >= 10 && step.Quality < QualityTarget(cfg, craft)
+            && CanUseActionSafelyInFinisher(step, Skills.PreciseTouch, step.RemainingCP - QuickInnovationLateReserveCP) && CU(craft, step, Skills.QuickInnovation))
+            return new(Skills.QuickInnovation, "quick innovation instead of tricks");
         return rec;
+    }
+
+    // 內靜這麼低時快速改革加的品質很少；門檻 3 是量出來的（2～4 成功率都不降，5 起有配方變差）。
+    private const int QuickInnovationMinIQ = 3;
+    private const int QuickInnovationLateReserveCP = 24 + 32 + 18;
+
+    // 例外：這一下加工有快速改革就做到目標品質、沒有就差一點。
+    private static bool QuickInnovationWaits(ExpertSolverSettings cfg, CraftState craft, StepState step, Skills touch)
+    {
+        if (!cfg.QuickInnovationWaitForIQ || step.IQStacks >= QuickInnovationMinIQ)
+            return false;
+        var target = QualityTarget(cfg, craft);
+        return !(step.Quality + Simulator.CalculateQuality(craft, step, touch) < target && step.Quality + Simulator.CalculateQuality(craft, step with { InnovationLeft = 1 }, touch) >= target);
     }
 
     /// <summary>
@@ -389,6 +407,8 @@ public class ExpertSolver : Solver
             rules.Add(("耐久很低、沒有掌握時結實放儉約加工／儉約製作，不觀察", c => c.LowDurabilitySturdyPrudent = false));
         if (cfg.LowDurabilityNoIdleObserve)
             rules.Add(("耐久很低、沒有掌握時不觀察等高效：長持續放掌握、其他狀態直接原價補耐久", c => c.LowDurabilityNoIdleObserve = false));
+        if (cfg.QuickInnovationWaitForIQ && cfg.QuickInnovationOnGood && craft.Specialist)
+            rules.Add(($"快速改革留到內靜 {QuickInnovationMinIQ} 層以上，內靜 10 層遇高品質改放它不放秘訣", c => c.QuickInnovationWaitForIQ = false));
         if (step.Index == 1)
         {
             var lines = new List<string>();

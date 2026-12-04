@@ -83,6 +83,7 @@ public class ExpertSolverSettings
     public bool ConditionTweaks = true; // five condition-based rules R1~R5 (see ExpertSolver.ConditionTweaksBigRecipe and the helpers next to it); off = as before
     public bool LowDurabilitySturdyPrudent = true; // before 10 iq, very low durability and no manipulation: on sturdy, prudent touch / prudent synthesis (3 durability) instead of observing
     public bool LowDurabilityNoIdleObserve = false; // same situation: stop observing for pliant; primed manipulation, otherwise full-price repair right away (fewer steps, slightly lower success)
+    public bool QuickInnovationWaitForIQ = true; // specialist: quick innovation waits for 3 iq stacks unless it finishes quality; at 10 iq it replaces tricks on good
     // 宇宙連續製作任務（MissionChainOf 不是 default）的兩道專家配方改用任務鏈設定組，蓋掉的欄位見 ExpertSolver.EffectiveConfig。
     public bool MissionChainSettings = true;
 
@@ -184,6 +185,9 @@ public class ExpertSolverSettings
         changed |= ImGui.Checkbox("Very low durability without ?? before ?? has 10 stacks: stop using ?? to wait for ??; on ?? use ??, otherwise repair at full price right away".Loc(
             Skills.Manipulation.NameOfAction(), Buffs.InnerQuiet.NameOfBuff(), Skills.Observe.NameOfAction(), Condition.Pliant.ToLocalizedString(), Condition.Primed.ToLocalizedString(), Skills.Manipulation.NameOfAction()), ref LowDurabilityNoIdleObserve);
         ImGuiComponents.HelpMarker("Saves 2~13 steps per craft, but full-price repairs cost more CP than waiting: in offline measurement the success rate of required-quality Cosmic Exploration recipes dropped by 0.3~3 points, and by up to 9 points on the hardest one. Off by default; turn on only if time matters more than success.".Loc());
+        changed |= ImGui.Checkbox("Specialist: keep ?? until ?? has 3 stacks (unless it finishes ??); at 10 stacks use it instead of ?? on ??".Loc(
+            Skills.QuickInnovation.NameOfAction(), Buffs.InnerQuiet.NameOfBuff(), QualityString, Skills.TricksOfTrade.NameOfAction(), Condition.Good.ToLocalizedString()), ref QuickInnovationWaitForIQ);
+        ImGuiComponents.HelpMarker("At low stacks it adds little quality. Offline measurement: success rate unchanged or slightly higher, 0.2~0.4 fewer steps per craft. Off: as before.".Loc());
         changed |= ImGui.Checkbox("Recipes where CP cannot max out ??: use ?? while building ?? stacks".Loc(QualityString, Skills.Innovation.NameOfAction(), Buffs.InnerQuiet.NameOfBuff()), ref InnovationWhileBuildingIQ);
         ImGuiComponents.HelpMarker("Decided when the craft starts, from the quality target, your Control and your CP. Recipes you can usually max out are not affected.".Loc());
         changed |= ImGui.Checkbox("Max out Ishgard Restoration recipes instead of just hitting max breakpoint".Loc(), ref MaxIshgardRecipes);

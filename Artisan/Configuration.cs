@@ -158,6 +158,7 @@ namespace Artisan
         public bool DefaultListQuickSynth = false;
         public bool ResetTimesToAdd = false;
         public bool SkipMacroStepIfUnable = false;
+        public bool SkipHeartAndSoulWhenGood = true;
         public bool DisableAllaganTools = false;
         public bool DisableMacroArtisanRecommendation = false;
         public bool UseQualityStarter = false;

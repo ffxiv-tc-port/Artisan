@@ -40,6 +40,8 @@ public class MacroSolver : Solver, ICraftValidator
     private bool _skipUnchecked; // 驗證跳過用的分身:不再巢狀驗證
     private bool _skipAllQuality; // 保進展試算用的分身:不論品質,剩下的純品質步驟一律跳過
     private HashSet<int>? _pulled; // 已被 OpportunisticSolver 提前放掉的計畫步驟,輪到時跳過
+    private string _heartAndSoulSkip = "";
+    private Skills _heartAndSoulSkipNext;
     private const int SkipCheckStepLimit = 100;
 
     public MacroSolver(MacroSolverSettings.Macro m, CraftState craft)
@@ -59,6 +61,7 @@ public class MacroSolver : Solver, ICraftValidator
     public override Recommendation Solve(CraftState craft, StepState step)
     {
         var fallback = _fallback?.Solve(craft, step); // note: we need to call it, even if we provide rec from macro, to ensure fallback solver's state is updated
+        _heartAndSoulSkip = "";
 
         while (_nextStep < _macro.Steps.Count)
         {
@@ -112,6 +115,13 @@ public class MacroSolver : Solver, ICraftValidator
                 continue;
             }
 
+            if (action == Skills.HeartAndSoul && NextPlannedAction() is var afterHs && HeartAndSoulRedundant(craft, step, afterHs))
+            {
+                if (Simulator.CanUseAction(craft, step, Skills.HeartAndSoul))
+                    (_heartAndSoulSkip, _heartAndSoulSkipNext) = (HeartAndSoulSkipText(step, afterHs, $"巨集第 {_nextStep} 步"), afterHs);
+                continue;
+            }
+
 
             if (action == Skills.TouchCombo)
             {
@@ -153,6 +163,23 @@ public class MacroSolver : Solver, ICraftValidator
     private static bool ActionIsQuality(Skills skill) => skill is Skills.BasicTouch or Skills.StandardTouch or Skills.AdvancedTouch or Skills.HastyTouch or Skills.PreparatoryTouch
         or Skills.PreciseTouch or Skills.PrudentTouch or Skills.TrainedFinesse or Skills.ByregotsBlessing or Skills.GreatStrides or Skills.Innovation or Skills.TouchCombo or Skills.TouchComboRefined
         or Skills.DaringTouch or Skills.RefinedTouch or Skills.QuickInnovation;
+
+    /// 專心致志只為讓下一步的集中製作／集中加工／秘訣放得出來；這一步已是高品質／最高品質（遊戲只看這兩種狀態）就用不到它，
+    /// 而且它不推進步數、不換狀態 ⇒ 跳過後下一招面對的是同一個局面。
+    internal static bool HeartAndSoulRedundant(CraftState craft, StepState step, Skills next)
+        => P.Config.SkipHeartAndSoulWhenGood && !step.HeartAndSoulActive && step.Condition is Condition.Good or Condition.Excellent
+        && next is Skills.IntensiveSynthesis or Skills.PreciseTouch or Skills.TricksOfTrade && Simulator.CanUseAction(craft, step, next);
+
+    internal static string HeartAndSoulSkipText(StepState step, Skills next, string where)
+        => $"第 {step.Index} 步已是{(step.Condition == Condition.Good ? "高品質" : "最高品質")}：跳過{where}的專心致志，直接放 {next}（省一個動作和一張能工巧匠圖紙）";
+
+    /// 這一步跳過了專心致志、而且實際建議的正是它後面那一招時，回一行說明（讀走即清）。
+    public string ConsumeHeartAndSoulSkip(Skills recommended)
+    {
+        var s = recommended == _heartAndSoulSkipNext ? _heartAndSoulSkip : "";
+        _heartAndSoulSkip = "";
+        return s;
+    }
 
     // 儉約還在時遊戲不給放儉約加工／儉約製作（長持續狀態延長了儉約、或前面有步驟被跳過時會發生）。
     // 換成同效率、儉約下同耐久、CP 更省的普通加工／模範製作；不限專家配方：一般配方的跳步一樣會讓儉約撐到這一步。

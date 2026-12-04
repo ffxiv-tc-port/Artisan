@@ -709,6 +709,10 @@ namespace Artisan.UI
                 if (ImGui.Checkbox("Skip Macro Steps if Unable To Use Action".Loc(), ref P.Config.SkipMacroStepIfUnable))
                     P.Config.Save();
 
+                if (ImGui.Checkbox("Skip ?? when the condition is already ?? / ?? and the next step is ?? / ?? / ??".Loc(Skills.HeartAndSoul.NameOfAction(), CraftingLogic.CraftData.Condition.Good.ToLocalizedString(), CraftingLogic.CraftData.Condition.Excellent.ToLocalizedString(),
+                    Skills.IntensiveSynthesis.NameOfAction(), Skills.PreciseTouch.NameOfAction(), Skills.TricksOfTrade.NameOfAction()), ref P.Config.SkipHeartAndSoulWhenGood))
+                    P.Config.Save();
+
                 if (ImGui.Checkbox("Prevent Artisan from Continuing After Macro Finishes".Loc(), ref P.Config.DisableMacroArtisanRecommendation))
                     P.Config.Save();
             }

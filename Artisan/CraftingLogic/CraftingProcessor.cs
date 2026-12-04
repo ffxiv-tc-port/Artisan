@@ -303,6 +303,13 @@ public static class CraftingProcessor
             RecommendationReady?.Invoke(recipe, ActiveSolver, craft, initialStep, _nextRec);
     }
 
+    private static Solvers.MacroSolver? MacroOf(Solver? s) => s switch
+    {
+        Solvers.MaterialMiracleSolver mm => MacroOf(mm.Inner),
+        Solvers.OpportunisticSolver opp => MacroOf(opp.Inner),
+        _ => s as Solvers.MacroSolver,
+    };
+
     // 衝滿品質那層照 Raphael 走時，底下那條鏈的說明照舊記；換成專家解算器後由它自己的說明交代。
     private static Solver? Shown(Solver? s) => s is Solvers.FullQualityGambleSolver g ? g.Chain : s;
 
@@ -365,6 +372,10 @@ public static class CraftingProcessor
             Svc.Log.Information($"[ExpertSolver] {planWhy}");
         if (_activeSolver is Solvers.RequiredQualityPlanSolver adaptSolver && adaptSolver.ConsumeAdjustment() is { Length: > 0 } adjust)
             Svc.Log.Information($"[ExpertSolver] {adjust}");
+        if (_activeSolver is Solvers.RequiredQualityPlanSolver hsPlan && hsPlan.ConsumeHeartAndSoulSkip() is { Length: > 0 } hsPlanSkip)
+            Svc.Log.Information($"[ExpertSolver] {hsPlanSkip}");
+        if (MacroOf(shown) is { } macroSolver && macroSolver.ConsumeHeartAndSoulSkip(_nextRec.Action) is { Length: > 0 } hsSkip)
+            Svc.Log.Information($"[Macro] {hsSkip}");
         Svc.Log.Debug($"Next rec is: {_nextRec.Action}");
         if (Simulator.CannotUseAction(craft, step, _nextRec.Action, out string reason))
             DuoLog.Error($"Unable to use {_nextRec.Action.NameOfAction()}: {reason}");

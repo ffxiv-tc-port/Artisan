@@ -57,13 +57,25 @@ public sealed class RequiredQualityPlanSolver : Solver
     }
 
     /// <summary>計畫裡下一個這一步用得了的動作（會前進指標）；走完回 <see cref="Skills.None"/>。</summary>
-    internal Skills NextPlanned(CraftState craft, StepState step) => Peek(craft, step, _plan, ref _next);
+    internal Skills NextPlanned(CraftState craft, StepState step)
+    {
+        var from = _next;
+        var action = Peek(craft, step, _plan, ref _next);
+        for (var i = from; i < _next - 1; ++i)
+            if (_plan[i] == Skills.HeartAndSoul && MacroSolver.HeartAndSoulRedundant(craft, step, _plan[i + 1]) && Simulator.CanUseAction(craft, step, Skills.HeartAndSoul))
+                _heartAndSoulSkip = MacroSolver.HeartAndSoulSkipText(step, _plan[i + 1], $"固定巨集第 {i + 1} 步");
+        return action;
+    }
+
+    private string _heartAndSoulSkip = "";
 
     private static Skills Peek(CraftState craft, StepState step, Skills[] plan, ref int next)
     {
         while (next < plan.Length)
         {
             var action = MacroSolver.PrudentSwapWasteNot(step, plan[next++]);
+            if (action == Skills.HeartAndSoul && next < plan.Length && MacroSolver.HeartAndSoulRedundant(craft, step, plan[next]))
+                continue;
             if (action is not (Skills.None or Skills.MaterialMiracle) && Simulator.CanUseAction(craft, step, action))
                 return action;
         }
@@ -160,6 +172,14 @@ public sealed class RequiredQualityPlanSolver : Solver
     {
         var s = _adjustNote;
         _adjustNote = "";
+        return s;
+    }
+
+    /// <summary>上次讀走之後「已是高品質而跳過專心致志」的說明；讀走即清。</summary>
+    public string ConsumeHeartAndSoulSkip()
+    {
+        var s = _heartAndSoulSkip;
+        _heartAndSoulSkip = "";
         return s;
     }
 

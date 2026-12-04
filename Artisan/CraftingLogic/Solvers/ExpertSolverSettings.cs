@@ -85,6 +85,7 @@ public class ExpertSolverSettings
     public bool LowDurabilityNoIdleObserve = false; // same situation: stop observing for pliant; primed manipulation, otherwise full-price repair right away (fewer steps, slightly lower success)
     public bool QuickInnovationWaitForIQ = true; // specialist: quick innovation waits for 3 iq stacks unless it finishes quality; at 10 iq it replaces tricks on good
     public bool ConditionTweaks2 = true; // expert recipes: four more condition rules (see ExpertSolver.ConditionTweaks2Rule); off = as before
+    public bool RequiredQualityHastyLowDurability = true; // required-quality expert recipes: ConditionTweaks rule 2 (hasty instead of prudent) only needs durability > 0 afterwards instead of > 10; off = as before
     // 非 public＝不存檔、不進 UI；只給 ExplainRules 逐條關掉比對用。
     internal ExpertSolver.ConditionTweaks2Rule ConditionTweaks2Off;
     // 宇宙連續製作任務（MissionChainOf 不是 default）的兩道專家配方改用任務鏈設定組，蓋掉的欄位見 ExpertSolver.EffectiveConfig。
@@ -193,6 +194,11 @@ public class ExpertSolverSettings
         ImGuiComponents.HelpMarker("At low stacks it adds little quality. Offline measurement: success rate unchanged or slightly higher, 0.2~0.4 fewer steps per craft. Off: as before.".Loc());
         changed |= ImGui.Checkbox("Expert recipes: make better use of conditions (four rules, see help)".Loc(), ref ConditionTweaks2);
         ImGuiComponents.HelpMarker(ConditionTweaks2Help());
+        changed |= ImGui.Checkbox("Recipes with required quality: while building ?? stacks, use ?? instead of ?? even at low durability".Loc(
+            Buffs.InnerQuiet.NameOfBuff(), Skills.HastyTouch.NameOfAction(), Skills.PrudentTouch.NameOfAction()), ref RequiredQualityHastyLowDurability);
+        ImGuiComponents.HelpMarker("Rule 2 of the five condition-based adjustments uses ?? instead of ?? only if durability (counting ?? repair) stays above 10 afterwards. On recipes with required quality it is used as long as durability stays above 0, and low durability more often waits for ?? to repair. Needs the five condition-based adjustments on. Offline measurement (required-quality Cosmic Exploration recipes): success +0.6 points non-specialist, +0.1 specialist, about 2 more steps per craft (about 4~5 seconds); no change while \"??\" is on; other recipes unchanged. Off: as before.".Loc(
+            Skills.HastyTouch.NameOfAction(), Skills.PrudentTouch.NameOfAction(), Skills.Manipulation.NameOfAction(), Condition.Pliant.ToLocalizedString(),
+            "Allow ?? during unfavourable ?? without buffs".Loc(Skills.Observe.NameOfAction(), ConditionString)));
         changed |= ImGui.Checkbox("Recipes where CP cannot max out ??: use ?? while building ?? stacks".Loc(QualityString, Skills.Innovation.NameOfAction(), Buffs.InnerQuiet.NameOfBuff()), ref InnovationWhileBuildingIQ);
         ImGuiComponents.HelpMarker("Decided when the craft starts, from the quality target, your Control and your CP. Recipes you can usually max out are not affected.".Loc());
         changed |= ImGui.Checkbox("Max out Ishgard Restoration recipes instead of just hitting max breakpoint".Loc(), ref MaxIshgardRecipes);

@@ -299,10 +299,16 @@ public class ExpertSolver : Solver
     private static bool MiracleWaitsForNormal(ExpertSolverSettings cfg, CraftState craft, StepState step)
         => cfg.ConditionTweaks && craft.CraftExpert && step.Condition is not (Condition.Normal or Condition.GoodOmen or Condition.Poor);
 
-    // R2：疊內靜時倉促（0 CP）取代儉約加工；放完耐久（含下一步掌握回復）仍要 >10。
+    // R2：疊內靜時倉促（0 CP）取代儉約加工；放完耐久（含下一步掌握回復）仍要 >10（必要品質配方可放寬，見 HastyKeepDurability）。
+    // 倉促本身不能把耐久歸零：掌握只在放完耐久 >0 時才回復。門檻 10 時這條恆成立，不影響原行為。
     private static bool HastyInsteadOfPrudent(ExpertSolverSettings cfg, CraftState craft, StepState step)
         => ConditionTweaksBigRecipe(cfg, craft) && step.Condition != Condition.Pliant
-        && step.Durability - Simulator.GetDurabilityCost(step, Skills.HastyTouch) + (step.ManipulationLeft > 0 ? 5 : 0) > 10 && CU(craft, step, Skills.HastyTouch);
+        && step.Durability - Simulator.GetDurabilityCost(step, Skills.HastyTouch) > 0
+        && step.Durability - Simulator.GetDurabilityCost(step, Skills.HastyTouch) + (step.ManipulationLeft > 0 ? 5 : 0) > HastyKeepDurability(cfg, craft) && CU(craft, step, Skills.HastyTouch);
+
+    // 必要品質配方差 1 點就失敗：放寬到 >0 成功率較高、每件約多 2 步；>5 量過成功率較低。沒有必要品質的配方量過會變差。
+    private static int HastyKeepDurability(ExpertSolverSettings cfg, CraftState craft)
+        => cfg.RequiredQualityHastyLowDurability && IsRequiredQualityExpert(craft) ? 0 : 10;
 
     // ConditionTweaks2 的四條規則（各自的觸發點在解算流程裡就地判斷）；只在專家配方。
     // 範圍是量出來的：T、G 限必要品質配方，P 限沒有必要品質的配方（範圍外量過會變差）。
@@ -428,6 +434,8 @@ public class ExpertSolver : Solver
             rules.Add(("CP不夠做滿品質的配方在累積內靜時放改革", c => c.InnovationWhileBuildingIQ = false));
         if (cfg.ConditionTweaks)
             rules.Add((ConditionTweaksRuleName, c => c.ConditionTweaks = false));
+        if (cfg.ConditionTweaks && cfg.RequiredQualityHastyLowDurability && IsRequiredQualityExpert(craft))
+            rules.Add(("疊內靜時倉促取代儉約加工，放完耐久只要 >0", c => c.RequiredQualityHastyLowDurability = false));
         if (cfg.LowDurabilitySturdyPrudent)
             rules.Add(("耐久很低、沒有掌握時結實放儉約加工／儉約製作，不觀察", c => c.LowDurabilitySturdyPrudent = false));
         if (cfg.LowDurabilityNoIdleObserve)

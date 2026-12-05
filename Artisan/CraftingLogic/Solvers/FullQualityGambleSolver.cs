@@ -36,6 +36,8 @@ public class FullQualityGambleSolver : Solver, ICraftValidator
     /// <summary>照 Raphael 全鏈走（還沒決定或決定不換）時的那條鏈；換成專家解算器後回 null。</summary>
     public Solver? Chain => _mode == Mode.Gamble ? null : _chain;
 
+    public override Solver? Inner => Chain;
+
     public override Solver Clone()
     {
         var res = (FullQualityGambleSolver)MemberwiseClone();

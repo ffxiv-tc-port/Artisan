@@ -306,22 +306,16 @@ public static class CraftingProcessor
     // 收尾改精密製作在這裡套（不在解算器內）；換了就記一行 Information：要使用者回報的診斷，一場最多一行（換完製作就結束）。
     private static Solver.Recommendation SolveLive(CraftState craft, StepState step)
     {
-        var raw = _activeSolver!.Solve(craft, step);
-        var rec = DelicateFinisher.Apply(_activeSolver, craft, step, raw);
-        if (rec.Action != raw.Action)
-            Svc.Log.Information(DelicateFinisher.Describe(craft, step, raw.Action));
+        var rec = _activeSolver!.SolveForCraftNoting(craft, step, out var replaced);
+        if (replaced != Skills.None)
+            Svc.Log.Information(DelicateFinisher.Describe(craft, step, replaced));
         return rec;
     }
 
-    private static Solvers.MacroSolver? MacroOf(Solver? s) => s switch
-    {
-        Solvers.MaterialMiracleSolver mm => MacroOf(mm.Inner),
-        Solvers.OpportunisticSolver opp => MacroOf(opp.Inner),
-        _ => s as Solvers.MacroSolver,
-    };
+    private static Solvers.MacroSolver? MacroOf(Solver? s) => Solver.Innermost(s) as Solvers.MacroSolver;
 
-    // 衝滿品質那層照 Raphael 走時，底下那條鏈的說明照舊記；換成專家解算器後由它自己的說明交代。
-    private static Solver? Shown(Solver? s) => s is Solvers.FullQualityGambleSolver g ? g.Chain : s;
+    // 衝滿品質那層照 Raphael 走時，底下那條鏈的說明照舊記；換成專家解算器後由它自己的說明交代。只拆這一層：下面的奇蹟之材層要留著記它的說明。
+    private static Solver? Shown(Solver? s) => s is Solvers.FullQualityGambleSolver ? s.Inner : s;
 
     // Information 級：要使用者回報的診斷（換不換、為什麼），一場一行。
     private static void LogGambleNote()

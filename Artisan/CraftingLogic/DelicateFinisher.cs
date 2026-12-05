@@ -32,13 +32,7 @@ public static class DelicateFinisher
     private static bool QualityWanted(CraftState craft)
         => craft.QualityCeiling > 0 && (craft.CraftExpert || craft.CraftCollectible || craft.CraftRequiredQuality > 0 || craft.CraftHQ && P.Config.MaxPercentage > 0);
 
-    private static bool Excluded(Solver solver) => solver switch
-    {
-        ProgressOnlySolver => true,
-        MaterialMiracleSolver m => Excluded(m.Inner),
-        OpportunisticSolver o => Excluded(o.Inner),
-        _ => false,
-    };
+    private static bool Excluded(Solver solver) => Solver.Innermost(solver) is ProgressOnlySolver;
 
     /// <summary>實機記 log 用的一行說明（Information：要使用者回報的診斷）。</summary>
     public static string Describe(CraftState craft, StepState step, Skills original)

@@ -25,7 +25,7 @@ public class MaterialMiracleSolver : Solver, ICraftValidator
     private bool _usedThisCraft;
     private bool? _gate;
 
-    public Solver Inner => _plan;
+    public override Solver Inner => _plan;
 
     /// <summary>
     /// 閘門最近一次判定的理由,給**呼叫端**決定要不要記 log 用。

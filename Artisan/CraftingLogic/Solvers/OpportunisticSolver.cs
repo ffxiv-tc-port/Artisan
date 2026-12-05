@@ -17,7 +17,7 @@ public class OpportunisticSolver : Solver, ICraftValidator
 
     private Solver _plan;
 
-    public Solver Inner => _plan;
+    public override Solver Inner => _plan;
 
     // 保進展的說明由呼叫端讀走再記 log：同一條鏈也在奇蹟之材閘門的試算與配方視窗的提示取樣裡跑，那些不是實機。
     private string _rescueNote = "";

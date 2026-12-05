@@ -167,10 +167,10 @@ public class ExpertSolver : Solver
         if (cfg.QuickInnovationOnGood && craft.CraftExpert && step.Condition is Condition.Good or Condition.Excellent && step.InnovationLeft == 0 && !step.TrainedPerfectionActive
             && IsQualityTouch(rec.Action) && CU(craft, step, Skills.QuickInnovation) && !QuickInnovationWaits(cfg, craft, step, rec.Action))
             return new(Skills.QuickInnovation, $"quick innovation before {rec.Action}");
-        // 留下來的快速改革在內靜 10 層遇高品質時取代秘訣，後面接集中加工；CP 只算到之後還付得起集中加工＋闊步＋改革＋比爾格。
+        // 留下來的快速改革在內靜 10 層遇高品質時取代秘訣，後面接集中加工；CP 扣掉留給進展的那筆後，還要付得起集中加工＋闊步＋改革＋比爾格。
         if (cfg.QuickInnovationOnGood && cfg.QuickInnovationWaitForIQ && craft.CraftExpert && rec.Action == Skills.TricksOfTrade && step.Condition is Condition.Good or Condition.Excellent
             && step.InnovationLeft == 0 && !step.TrainedPerfectionActive && step.IQStacks >= 10 && step.Quality < QualityTarget(cfg, craft)
-            && CanUseActionSafelyInFinisher(step, Skills.PreciseTouch, step.RemainingCP - QuickInnovationLateReserveCP) && CU(craft, step, Skills.QuickInnovation))
+            && CanUseActionSafelyInFinisher(step, Skills.PreciseTouch, step.RemainingCP - ReservedCPForProgress(craft, step) - QuickInnovationLateReserveCP) && CU(craft, step, Skills.QuickInnovation))
             return new(Skills.QuickInnovation, "quick innovation instead of tricks");
         return rec;
     }
@@ -202,9 +202,8 @@ public class ExpertSolver : Solver
     {
         // see what we need to finish the craft
         var remainingProgress = craft.CraftProgress - step.Progress;
-        var estBasicSynthProgress = Simulator.BaseProgress(craft) * 120 / 100;
         var estCarefulSynthProgress = Simulator.BaseProgress(craft) * 180 / 100; // minimal, assuming no procs/buffs
-        var reservedCPForProgress = remainingProgress <= estBasicSynthProgress ? 0 : 7;
+        var reservedCPForProgress = ReservedCPForProgress(craft, step);
         var progressDeficit = remainingProgress - estCarefulSynthProgress; // if >0, we need more progress before we can start finisher
         var cpAvailableForQuality = step.RemainingCP - reservedCPForProgress;
 
@@ -251,6 +250,10 @@ public class ExpertSolver : Solver
         // try to finish the craft
         return new(SolveFinishProgress(cfg, craft, step, step.Quality >= qualityTarget), isMid ? "finish emergency" : "finish");
     }
+
+    // 剩下的進展一次製作做不完 ⇒ 留 7 CP 給模範製作；衝品質能用的 CP 都先扣掉這筆。
+    private static int ReservedCPForProgress(CraftState craft, StepState step)
+        => craft.CraftProgress - step.Progress <= Simulator.BaseProgress(craft) * 120 / 100 ? 0 : 7;
 
     private static int QualityTarget(ExpertSolverSettings cfg, CraftState craft)
         => (craft.IshgardExpert && cfg.MaxIshgardRecipes) || (craft.IsCosmic && craft.CraftCollectible && cfg.MaxCosmicRecipes) ? craft.CraftQualityMax : craft.CraftQualityMin3; // TODO: reconsider, this is a bit of a hack

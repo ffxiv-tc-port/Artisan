@@ -328,8 +328,8 @@ namespace Artisan.RawInformation
             }
             catch (Exception e)
             {
-                Svc.Log.Error($"Error in HardPlusScoredItems: {e}");
-                return 0;
+                Svc.Log.Error($"Error in HardPlusScoredItems（配方 {recipe.RowId}，之後當成不是高難+、不再重查）: {e}");
+                return hardPlusItemsByRecipe[recipe.RowId] = 0;
             }
         }
 
@@ -379,13 +379,13 @@ namespace Artisan.RawInformation
             }
             catch (Exception e)
             {
-                Svc.Log.Error($"Error in MissionChainOf: {e}");
-                return default;
+                Svc.Log.Error($"Error in MissionChainOf（配方 {recipe.RowId}，之後當成不是連續製作任務、不再重查）: {e}");
+                return missionChainByRecipe[recipe.RowId] = default;
             }
         }
 
         // 配方設定每幀都會問；答案只取決於配方 id 與遊戲資料表（行程內不變），所以依配方 id 記住、不必作廢。
-        // 查表擲例外的那一次不記，下次照舊重查並記錯誤。繪製執行緒與背景執行緒都會呼叫。
+        // 查表擲例外也記住退回值（同上兩支）：資料表不變、例外每次都會重演，不記會每幀重掃表、每幀一行 Error。繪製執行緒與背景執行緒都會呼叫。
         private static readonly ConcurrentDictionary<uint, (bool Has, uint Charges)> materialMiracleByRecipe = new();
 
         /// <summary>
@@ -431,8 +431,8 @@ namespace Artisan.RawInformation
             }
             catch (Exception e)
             {
-                Svc.Log.Error($"Error in MissionMaterialMiracle: {e}");
-                return (false, 0);
+                Svc.Log.Error($"Error in MissionMaterialMiracle（配方 {recipe.RowId}，之後當成沒有奇蹟之材、不再重查）: {e}");
+                return materialMiracleByRecipe[recipe.RowId] = (false, 0);
             }
         }
     }

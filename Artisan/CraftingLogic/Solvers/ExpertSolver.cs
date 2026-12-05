@@ -652,7 +652,9 @@ public class ExpertSolver : Solver
                     return new(Skills.HeartAndSoul, "mid pre quality: iq");
             }
 
-            if (cfg.InnovationWhileBuildingIQ && craft.CraftExpert && step.InnovationLeft == 0 && availableCP >= Simulator.GetCPCost(step, Skills.Innovation)
+            // 放完改革還要付得起下一步的儉約加工（下一步狀態未知，照原價算），否則改革期間沒有加工吃得到。
+            if (cfg.InnovationWhileBuildingIQ && craft.CraftExpert && step.InnovationLeft == 0
+                && availableCP >= Simulator.GetCPCost(step, Skills.Innovation) + Simulator.GetBaseCPCost(Skills.PrudentTouch, Skills.None, false)
                 && IsQualityStarved(cfg, craft) && CU(craft, step, Skills.Innovation))
                 return new(Skills.Innovation, "mid pre quality: innovation while building iq (quality-starved recipe)");
             // just use prudent

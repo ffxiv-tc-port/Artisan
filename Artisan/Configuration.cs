@@ -159,6 +159,7 @@ namespace Artisan
         public bool ResetTimesToAdd = false;
         public bool SkipMacroStepIfUnable = false;
         public bool SkipHeartAndSoulWhenGood = true;
+        public bool DelicateSynthesisFinisher = true; // 收尾那一下改精密製作（DelicateFinisher）；關＝照舊
         public bool DisableAllaganTools = false;
         public bool DisableMacroArtisanRecommendation = false;
         public bool UseQualityStarter = false;

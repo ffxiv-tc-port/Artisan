@@ -492,6 +492,10 @@ namespace Artisan.UI
 
         }
 
+        private static string DelicateFinisherHelp()
+            => "When the solver's next action is a progress-only synthesis that completes the craft, ?? is used instead if it also completes progress, you have the CP and quality is below max: the craft still finishes (even if durability runs out on that step), with extra quality. Every earlier step stays the same, so whether the craft completes is unaffected. Applies to every solver (including Raphael and macros) except the Progress Only solver, and not to normal recipes when Max Quality% is 0. Offline measurement: never triggers with the expert solver on the 742-type expert recipes (200,000 crafts; its CP is normally spent by then); with the standard solver on Cosmic Exploration recipes at lower stats it triggers in 0.4~4.8% of crafts, adding about 700 quality on those. Each time it triggers, one line is written to the log. Off: as before.".Loc(
+                Skills.DelicateSynthesis.NameOfAction());
+
         public static void DrawMainWindow()
         {
             ImGui.TextWrapped("Here you can change some settings Artisan will use. Some of these can also be toggled during a craft.".Loc());
@@ -548,6 +552,10 @@ namespace Artisan.UI
                             P.Config.Save();
                     }
                 }
+
+                if (ImGui.Checkbox("Finish with ?? when quality is not maxed and it also completes progress".Loc(Skills.DelicateSynthesis.NameOfAction()), ref P.Config.DelicateSynthesisFinisher))
+                    P.Config.Save();
+                ImGuiComponents.HelpMarker(DelicateFinisherHelp());
 
                 bool requireFoodPot = P.Config.AbortIfNoFoodPot;
                 if (ImGui.Checkbox("Enforce Consumables".Loc(), ref requireFoodPot))

@@ -259,7 +259,7 @@ internal static class SimulatorUIVeynVersion
                     {
                         _simCurSteps[_simCurSteps.Count - 1] = (step, "manual");
                         _simCurSteps.Add((next, ""));
-                        _simNextRec = _simCurSolver.Solve(craft, next);
+                        _simNextRec = _simCurSolver.SolveForCraft(craft, next);
                     }
                 }
             }
@@ -392,7 +392,7 @@ internal static class SimulatorUIVeynVersion
             var step = Simulator.CreateInitial(craft, startingQuality);
             while (Simulator.Status(craft, step) == Simulator.CraftStatus.InProgress)
             {
-                var action = s.Solve(craft, step).Action;
+                var action = s.SolveForCraft(craft, step).Action;
                 if (action == Skills.None)
                     break;
                 var outcome = Simulator.Execute(craft, step, action, rng.NextSingle(), rng.NextSingle());
@@ -418,7 +418,7 @@ internal static class SimulatorUIVeynVersion
         {
             var initial = Simulator.CreateInitial(craft, (int)(craft.CraftQualityMax * _startingQualityPct / 100.0));
             _simCurSteps.Add((initial, ""));
-            _simNextRec = _simCurSolver.Solve(craft, initial);
+            _simNextRec = _simCurSolver.SolveForCraft(craft, initial);
         }
     }
 
@@ -455,7 +455,7 @@ internal static class SimulatorUIVeynVersion
             return false;
         _simCurSteps[_simCurSteps.Count - 1] = (step, _simNextRec.Comment);
         _simCurSteps.Add((next, ""));
-        _simNextRec = _simCurSolver.Solve(craft, next);
+        _simNextRec = _simCurSolver.SolveForCraft(craft, next);
         return true;
     }
 

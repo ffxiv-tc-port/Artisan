@@ -284,7 +284,7 @@ public static class CraftingProcessor
         SolverStarted?.Invoke(recipe, ActiveSolver, craft, initialStep);
 
         _mmChain = craft.MissionHasMaterialMiracle && !trial ? (recipe.MissionChainOf(), initialStep.MaterialMiracleCharges, false) : default;
-        _nextRec = _activeSolver.Solve(craft, initialStep);
+        _nextRec = SolveLive(craft, initialStep);
         LogGambleNote();
         var shown = Shown(_activeSolver);
         // 奇蹟之材的閘門判定在上面那一行就跑完了。**在這裡**記 log 而不是在解算器內部,是因為
@@ -301,6 +301,16 @@ public static class CraftingProcessor
             DuoLog.Error($"Unable to use {_nextRec.Action.NameOfAction()}: {reason}");
         if (_nextRec.Action != Skills.None)
             RecommendationReady?.Invoke(recipe, ActiveSolver, craft, initialStep, _nextRec);
+    }
+
+    // 收尾改精密製作在這裡套（不在解算器內）；換了就記一行 Information：要使用者回報的診斷，一場最多一行（換完製作就結束）。
+    private static Solver.Recommendation SolveLive(CraftState craft, StepState step)
+    {
+        var raw = _activeSolver!.Solve(craft, step);
+        var rec = DelicateFinisher.Apply(_activeSolver, craft, step, raw);
+        if (rec.Action != raw.Action)
+            Svc.Log.Information(DelicateFinisher.Describe(craft, step, raw.Action));
+        return rec;
     }
 
     private static Solvers.MacroSolver? MacroOf(Solver? s) => s switch
@@ -354,7 +364,7 @@ public static class CraftingProcessor
         if (_nextRec.Action != Skills.None && _nextRec.Action != step.PrevComboAction)
             Svc.Log.Warning($"Previous action was different from recommendation: recommended {_nextRec.Action}, used {step.PrevComboAction}");
 
-        _nextRec = _activeSolver.Solve(craft, step);
+        _nextRec = SolveLive(craft, step);
         LogGambleNote();
         var shown = Shown(_activeSolver);
         // 標準解算器的「奇蹟之材期間要不要交給專家解算器代打」閘門是在製作**中途**(buff 生效那一步)

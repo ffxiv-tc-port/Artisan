@@ -130,7 +130,7 @@ public static class SolverHintSampler
         {
             if (++guard > StepCap)
                 break; // 解算器不收斂:當成沒做完
-            var action = solver.Solve(craft, step).Action;
+            var action = solver.SolveForCraft(craft, step).Action;
             if (action == Skills.None)
                 break;
 

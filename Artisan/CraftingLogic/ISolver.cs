@@ -25,6 +25,9 @@ public abstract class Solver
 
     public virtual Solver Clone() => (Solver)MemberwiseClone(); // shallow copy by default
     public abstract Recommendation Solve(CraftState craft, StepState step); // note that this function potentially mutates state!
+
+    /// <summary>實機與配方提示走的入口：<see cref="Solve"/> 之後再套收尾改精密製作（<see cref="DelicateFinisher"/>）。解算器內部的前瞻模擬照舊呼叫 Solve。</summary>
+    public Recommendation SolveForCraft(CraftState craft, StepState step) => DelicateFinisher.Apply(this, craft, step, Solve(craft, step));
 }
 
 public interface ICraftValidator

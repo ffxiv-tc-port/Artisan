@@ -11,7 +11,7 @@ public static class SolverUtils
         var step = Simulator.CreateInitial(craft, startingQuality);
         while (Simulator.Status(craft, step) == Simulator.CraftStatus.InProgress)
         {
-            var rec = solver.Solve(craft, step);
+            var rec = solver.SolveForCraft(craft, step);
             var action = rec.Action;
             if (action == Skills.None)
                 return null;
@@ -35,7 +35,7 @@ public static class SolverUtils
         var step = Simulator.CreateInitial(craft, startingQuality);
         while (Simulator.Status(craft, step) == Simulator.CraftStatus.InProgress)
         {
-            var action = solver.Solve(craft, step).Action;
+            var action = solver.SolveForCraft(craft, step).Action;
             if (action == Skills.None)
                 break;
 

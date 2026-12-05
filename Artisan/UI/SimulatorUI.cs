@@ -347,7 +347,7 @@ namespace Artisan.UI
             var initial = Simulator.CreateInitial(_selectedCraft, startingQuality);
             _simCurSteps.Add((initial, ""));
             if (_simCurSolver != null)
-                _simNextRec = _simCurSolver.Solve(_selectedCraft, initial);
+                _simNextRec = _simCurSolver.SolveForCraft(_selectedCraft, initial);
         }
 
         private static void ResolveSteps()
@@ -685,7 +685,7 @@ namespace Artisan.UI
             SimActionIDs.Add(_simNextRec.Action);
             _simCurSteps[_simCurSteps.Count - 1] = (step, _simNextRec.Comment);
             _simCurSteps.Add((next, ""));
-            _simNextRec = _simCurSolver.Solve(craft, next);
+            _simNextRec = _simCurSolver.SolveForCraft(craft, next);
 
             return true;
         }

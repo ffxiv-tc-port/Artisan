@@ -85,7 +85,13 @@ public sealed class RequiredQualityPlanSolver : Solver
     /// <summary>從 <paramref name="step"/> 起照 plan[next..] 放：這一步用它自己的狀態，之後都當通常、動作必成功；計畫走完就停。</summary>
     private static (bool Done, int Quality) Continue(CraftState craft, StepState step, Skills[] plan, int next)
     {
-        var cur = step;
+        var cur = Walk(craft, step, plan, next);
+        return (cur.Progress >= craft.CraftProgress, cur.Quality);
+    }
+
+    /// <summary><see cref="Continue"/> 的走法；每放一步呼叫 <paramref name="onStep"/>(放之前, 動作, 放之後)，回傳停下時的狀態。</summary>
+    private static StepState Walk(CraftState craft, StepState cur, Skills[] plan, int next, Action<StepState, Skills, StepState>? onStep = null)
+    {
         while (Simulator.Status(craft, cur) == Simulator.CraftStatus.InProgress)
         {
             var action = Peek(craft, cur, plan, ref next);
@@ -94,9 +100,10 @@ public sealed class RequiredQualityPlanSolver : Solver
             var (res, after) = Simulator.Execute(craft, cur, action, 0, 1);
             if (res == Simulator.ExecuteResult.CantUse)
                 break;
+            onStep?.Invoke(cur, action, after);
             cur = after with { Condition = Condition.Normal };
         }
-        return (cur.Progress >= craft.CraftProgress, cur.Quality);
+        return cur;
     }
 
     private static bool IsTouch(Skills a) => a is Skills.PrudentTouch or Skills.PreciseTouch or Skills.PreparatoryTouch or Skills.AdvancedTouch or Skills.BasicTouch
@@ -195,24 +202,15 @@ public sealed class RequiredQualityPlanSolver : Solver
     /// <summary>同上，但從 <paramref name="start"/>（例：實機開工那一步）起算，狀態一律當通常。</summary>
     public static NormalOutcome EvaluateNormal(CraftState craft, Skills[] plan, StepState start)
     {
-        var solver = new RequiredQualityPlanSolver(plan);
-        var cur = start with { Condition = CraftData.Condition.Normal };
         var progressStarted = false;
         var backloaded = true;
-        while (Simulator.Status(craft, cur) == Simulator.CraftStatus.InProgress)
+        var cur = Walk(craft, start with { Condition = Condition.Normal }, plan, 0, (before, _, after) =>
         {
-            var action = solver.NextPlanned(craft, cur);
-            if (action == Skills.None)
-                break;
-            var (res, next) = Simulator.Execute(craft, cur, action, 0, 1);
-            if (res == Simulator.ExecuteResult.CantUse)
-                break;
-            if (progressStarted && next.Quality > cur.Quality)
+            if (progressStarted && after.Quality > before.Quality)
                 backloaded = false;
-            if (next.Progress > cur.Progress)
+            if (after.Progress > before.Progress)
                 progressStarted = true;
-            cur = next with { Condition = CraftData.Condition.Normal };
-        }
+        });
         return new(cur.Progress >= craft.CraftProgress, cur.Quality, backloaded);
     }
 
@@ -222,25 +220,15 @@ public sealed class RequiredQualityPlanSolver : Solver
     /// </summary>
     public static int MinGoodTouchGain(CraftState craft, Skills[] plan)
     {
-        var solver = new RequiredQualityPlanSolver(plan);
-        var cur = Simulator.CreateInitial(craft, craft.InitialQuality) with { Condition = CraftData.Condition.Normal };
         var min = -1;
-        while (Simulator.Status(craft, cur) == Simulator.CraftStatus.InProgress)
+        Walk(craft, Simulator.CreateInitial(craft, craft.InitialQuality) with { Condition = Condition.Normal }, plan, 0, (before, action, after) =>
         {
-            var action = solver.NextPlanned(craft, cur);
-            if (action == Skills.None)
-                break;
-            var (res, next) = Simulator.Execute(craft, cur, action, 0, 1);
-            if (res == Simulator.ExecuteResult.CantUse)
-                break;
-            if (next.Quality > cur.Quality)
-            {
-                var gain = Simulator.CalculateQuality(craft, cur with { Condition = Condition.Good }, action) - Simulator.CalculateQuality(craft, cur, action);
-                if (min < 0 || gain < min)
-                    min = gain;
-            }
-            cur = next with { Condition = CraftData.Condition.Normal };
-        }
+            if (after.Quality <= before.Quality)
+                return;
+            var gain = Simulator.CalculateQuality(craft, before with { Condition = Condition.Good }, action) - Simulator.CalculateQuality(craft, before, action);
+            if (min < 0 || gain < min)
+                min = gain;
+        });
         return min;
     }
 

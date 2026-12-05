@@ -1,9 +1,6 @@
 using Artisan.CraftingLogic.Solvers;
-using Artisan.GameInterop;
 using Artisan.RawInformation;
-using Artisan.RawInformation.Character;
 using ECommons.DalamudServices;
-using ECommons.ExcelServices;
 using ECommons.LanguageHelpers;
 using System;
 
@@ -28,11 +25,8 @@ internal static partial class RequiredQualityPlan
         if (!P.Config.ExpertSolverConfig.CosmicExpertFixedMacro || recipeId == 0 || LuminaSheets.RecipeSheet == null
             || !LuminaSheets.RecipeSheet.TryGetValue(recipeId, out var recipe) || !recipe.IsExpert)
             return true;
-        var job = (Job)((uint)Job.CRP + recipe.CraftType.RowId);
-        if (CharacterInfo.JobID != job)
+        if (!PreStartCraft.TryBuild(recipe, out var craft))
             return true;
-        var craft = Crafting.BuildCraftStateForRecipe(CharacterStats.GetCurrentStats(), job, recipe);
-        craft.InitialQuality = Simulator.GetStartingQuality(recipe, false, craft.StatLevel);
         if (!AppliesCosmicExpert(craft) || !PoolSupported(craft) || !UsesExpertSolver(craft))
             return true;
 

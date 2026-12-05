@@ -1,10 +1,7 @@
 using Artisan.Autocraft;
 using Artisan.CraftingLists;
 using Artisan.CraftingLogic.Solvers;
-using Artisan.GameInterop;
-using Artisan.RawInformation.Character;
 using ECommons.DalamudServices;
-using ECommons.ExcelServices;
 using ECommons.Logging;
 using Lumina.Excel.Sheets;
 using System;
@@ -133,12 +130,9 @@ public static class RequiredQualityGate
     {
         if (!(P.Config.AutoMode || Endurance.IPCOverride) || recipe.RequiredQuality == 0 || recipe.IsExpert)
             return true;
-        var job = (Job)((uint)Job.CRP + recipe.CraftType.RowId);
-        if (CharacterInfo.JobID != job)
+        if (!PreStartCraft.TryBuild(recipe, out var craft))
             return true; // 職業還沒換好算不準；開工那一刻會再判一次
 
-        var craft = Crafting.BuildCraftStateForRecipe(CharacterStats.GetCurrentStats(), job, recipe);
-        craft.InitialQuality = Simulator.GetStartingQuality(recipe, false, craft.StatLevel);
         var verdict = Evaluate(P.Config.RecipeConfigs.GetValueOrDefault(recipe.RowId), craft, RaphaelCache.InProgress(craft));
 
         switch (verdict.Kind)

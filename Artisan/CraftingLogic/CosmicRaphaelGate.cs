@@ -1,10 +1,7 @@
 using Artisan.Autocraft;
 using Artisan.CraftingLogic.Solvers;
-using Artisan.GameInterop;
 using Artisan.RawInformation;
-using Artisan.RawInformation.Character;
 using ECommons.DalamudServices;
-using ECommons.ExcelServices;
 using System;
 using System.Collections.Generic;
 
@@ -63,12 +60,9 @@ internal static class CosmicRaphaelGate
             return true;
         if (!P.Config.RaphaelSolverConfig.AutoGenerate || (P.Config.RecipeConfigs.GetValueOrDefault(recipeId)?.CurrentSolverType.Length ?? 0) > 0)
             return true;
-        var job = (Job)((uint)Job.CRP + recipe.CraftType.RowId);
-        if (CharacterInfo.JobID != job)
+        if (!PreStartCraft.TryBuild(recipe, out var craft))
             return true; // 職業還沒換好算不準；開工那一刻 NoticeAtStart 會說明
 
-        var craft = Crafting.BuildCraftStateForRecipe(CharacterStats.GetCurrentStats(), job, recipe);
-        craft.InitialQuality = Simulator.GetStartingQuality(recipe, false, craft.StatLevel);
         if (!Enabled(craft) || !QualityMatters(craft))
             return true;
         if (RaphaelCache.HasSolution(craft, out var cached))

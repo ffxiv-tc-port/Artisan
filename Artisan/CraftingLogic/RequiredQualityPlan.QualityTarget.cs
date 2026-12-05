@@ -1,9 +1,6 @@
 using Artisan.CraftingLogic.Solvers;
-using Artisan.GameInterop;
 using Artisan.RawInformation;
-using Artisan.RawInformation.Character;
 using ECommons.DalamudServices;
-using ECommons.ExcelServices;
 using System;
 
 namespace Artisan.CraftingLogic;
@@ -29,11 +26,8 @@ internal static partial class RequiredQualityPlan
             var percent = finalId == 0 ? 0 : TemporaryQualityTarget.Get(finalId);
             if (percent == 0 || !LuminaSheets.RecipeSheet.TryGetValue(finalId, out var final))
                 return;
-            var job = (Job)((uint)Job.CRP + final.CraftType.RowId);
-            if (CharacterInfo.JobID != job)
+            if (!PreStartCraft.TryBuild(final, out var craft))
                 return;
-            var craft = Crafting.BuildCraftStateForRecipe(CharacterStats.GetCurrentStats(), job, final);
-            craft.InitialQuality = Simulator.GetStartingQuality(final, false, craft.StatLevel);
             if (!PoolSupported(craft) || !UsesExpertSolver(craft))
                 return;
             var key = Key(craft);

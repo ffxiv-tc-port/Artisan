@@ -298,9 +298,9 @@ public class ExpertSolver : Solver
         => cfg.ConditionTweaks && craft.CraftExpert && step.Condition != Condition.Pliant && !craft.ConditionFlags.HasFlag(ConditionFlags.Pliant)
         && step.Durability + 5 * step.ManipulationLeft > NoPliantRepairEffectiveDurability;
 
-    // R3：奇蹟之材會重擲狀態，只在通常／好兆頭／低品質時按，不洗掉高品質、高效、結實這些好狀態。
+    // R3：奇蹟之材會重擲狀態，只在通常／低品質時按，不洗掉高品質、高效、結實這些好狀態；好兆頭也等（按下去會蓋掉下一步必定的高品質）。
     private static bool MiracleWaitsForNormal(ExpertSolverSettings cfg, CraftState craft, StepState step)
-        => cfg.ConditionTweaks && craft.CraftExpert && step.Condition is not (Condition.Normal or Condition.GoodOmen or Condition.Poor);
+        => cfg.ConditionTweaks && craft.CraftExpert && step.Condition is not (Condition.Normal or Condition.Poor);
 
     // R2：疊內靜時倉促（0 CP）取代儉約加工；放完耐久（含下一步掌握回復）仍要 >10（必要品質配方可放寬，見 HastyKeepDurability）。
     // 倉促本身不能把耐久歸零：掌握只在放完耐久 >0 時才回復。門檻 10 時這條恆成立，不影響原行為。

@@ -353,7 +353,6 @@ public class RecipeConfig
         {
             var recipe = craft.Recipe;
             var config = this;
-            var solverHint = Simulator.SimulatorResult(recipe, config, craft, out var hintColor, out var solverTooltip);
             var solver = CraftingProcessor.GetSolverForRecipe(config, craft);
 
             // 🔑 「這個宇宙任務有奇蹟之材」以及「現在這個解算器到底會不會用它」必須在**列上**看得見。
@@ -380,12 +379,15 @@ public class RecipeConfig
             }
 
             var showedDistribution = false;
+            var solverTooltip = "";
+            // 模擬（兩次決定性模擬＋取樣）只在要顯示結果的分支算：配方小窗每幀都會畫。
             if (solver.Name != "Expert Recipe Solver".Loc())
             {
                 if (craft.MissionHasMaterialMiracle && solver.Name == "Standard Recipe Solver".Loc() && P.Config.UseMaterialMiracle)
                     ImGuiEx.TextWrapped("This would use Material Miracle, which is not compatible with the simulator.".Loc());
                 else
                 {
+                    var solverHint = Simulator.SimulatorResult(recipe, config, craft, out var hintColor, out solverTooltip);
                     ImGuiEx.TextWrapped(hintColor, solverHint);
                     showedDistribution = true;
                 }

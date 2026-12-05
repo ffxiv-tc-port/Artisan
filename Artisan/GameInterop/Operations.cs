@@ -291,14 +291,8 @@ public static unsafe class Operations
             if (cosmicAddon == null)
                 return BlockedBy("WKSRecipeNotebook addon null");
 
-            if (GateRequiredQuality(recipeId) is var cosmicGate && cosmicGate != true)
-                return cosmicGate == false ? BlockedBy("RequiredQualityGate: waiting for Raphael") : null;
-
-            if (!CosmicRaphaelGate.CheckBeforeStart(recipeId))
-                return BlockedBy("CosmicRaphaelGate: waiting for Raphael");
-
-            if (!RequiredQualityPlan.CheckBeforeStart(recipeId))
-                return BlockedBy("RequiredQualityPlan: waiting for Raphael");
+            if (CosmicPreStartGates(recipeId, out var waitingFor) is var cosmicGate && cosmicGate != true)
+                return cosmicGate == false ? BlockedBy(waitingFor) : null;
 
             // 開始製作不會關筆記(每一件都會再送 ⇒ 15 幀逃生口);要擋的是 TaskExitCraft 對這一扇送過 Fire(-1) 之後、
             // 它還在關閉中的那幾幀。回 false 與其他 BlockedBy 走同一條輪詢路徑。
@@ -343,6 +337,31 @@ public static unsafe class Operations
             PreCrafting.Tasks.Clear();
             return true;
         }
+    }
+
+    // 宇宙筆記開工前會送出求解的閘門。順序固定：前面的求完會改變後面挑不挑專家解算器。true＝可以開始；false＝等求解；null＝已停止。
+    private static bool? CosmicPreStartGates(uint recipeId, out string waitingFor)
+    {
+        waitingFor = "RequiredQualityGate: waiting for Raphael";
+        if (GateRequiredQuality(recipeId) is var gate && gate != true)
+            return gate;
+        waitingFor = "CosmicRaphaelGate: waiting for Raphael";
+        if (!CosmicRaphaelGate.CheckBeforeStart(recipeId))
+            return false;
+        waitingFor = "RequiredQualityPlan: waiting for Raphael";
+        return RequiredQualityPlan.CheckBeforeStart(recipeId);
+    }
+
+    /// <summary>
+    /// 耐力模式「等解算」那一步用：狀態走得到宇宙筆記那幾道閘門時先問同一組閘門，讓開工前求解在這一步等完
+    /// （開始製作那一步只給 500 ms）。走不到閘門（不是閒置、前置工作中、確認框、不是宇宙筆記）回 true，交給 <see cref="RepeatActualCraft"/> 照舊處理。
+    /// </summary>
+    internal static bool CosmicPreStartSettled(uint recipeId)
+    {
+        if (Crafting.CurState is not Crafting.State.IdleBetween and not Crafting.State.IdleNormal
+            || PreCrafting.Occupied() || DutyPause.PopPending || !CraftingListFunctions.CosmicLogOpen())
+            return true;
+        return CosmicPreStartGates(recipeId, out _) != false;
     }
 
     private static bool? GateRequiredQuality(uint recipeId)

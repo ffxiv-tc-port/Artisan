@@ -90,10 +90,11 @@ internal static partial class RequiredQualityPlan
             if (!Entries.TryGetValue(key, out entry) || entry.State != State.Pending)
                 return true;
             Svc.Log.Information($"[ExpertSolver] 必要品質中間素材 {recipeId}：開工前先用目前的能力值 {Stats(craft)} 求 Raphael 後置進展解，最多等 {WaitLimit.TotalSeconds:0} 秒。");
-            return false;
+            return WaitFor(recipeId, key, entry.StartTick + (long)WaitLimit.TotalMilliseconds);
         }
         if (entry.State == State.Pending)
-            return Environment.TickCount64 - entry.StartTick > (long)WaitLimit.TotalMilliseconds;
+            return Environment.TickCount64 - entry.StartTick > (long)WaitLimit.TotalMilliseconds
+                   || WaitFor(recipeId, key, entry.StartTick + (long)WaitLimit.TotalMilliseconds);
         return !cfg.RequiredQualityPlanTryNoBackload || CheckNoBackloadBeforeStart(craft, key, entry);
     }
 
@@ -113,10 +114,28 @@ internal static partial class RequiredQualityPlan
                 return true;
             Svc.Log.Information($"[ExpertSolver] 必要品質中間素材 {craft.RecipeId}：後置進展解全通常 {outcome.Quality} < 必要品質 {craft.CraftRequiredQuality}，"
                 + $"再求一份不後置進展的解（能力值 {Stats(craft)}），最多再等 {Math.Max(0, WaitDeadline(entry, noEntry) - Environment.TickCount64) / 1000.0:0} 秒。");
-            return false;
+            return WaitFor(craft.RecipeId, noKey, WaitDeadline(entry, noEntry));
         }
-        return noEntry.State != State.Pending || Environment.TickCount64 > WaitDeadline(entry, noEntry);
+        return noEntry.State != State.Pending || Environment.TickCount64 > WaitDeadline(entry, noEntry)
+               || WaitFor(craft.RecipeId, noKey, WaitDeadline(entry, noEntry));
     }
+
+    // 開工前正在等的那一筆（只在框架執行緒寫）。以配方為單位：背景預取、成品不等的 Pending 不擋開工，不算在等。
+    private static (uint Recipe, string Key, long Deadline) waiting = (0, "", 0);
+
+    private static bool WaitFor(uint recipeId, string key, long deadline)
+    {
+        waiting = (recipeId, key, deadline);
+        return false;
+    }
+
+    /// <summary>
+    /// 這道配方開工前是不是正在等固定巨集求解（<see cref="CheckBeforeStart"/> 上次為此回 false、解還沒出來、沒過等待上限）。
+    /// 耐力模式用它把這段等待當成求解中，不算「開不了製作」。只在框架執行緒呼叫。
+    /// </summary>
+    internal static bool WaitingBeforeStart(uint recipeId)
+        => recipeId != 0 && waiting.Recipe == recipeId && Environment.TickCount64 <= waiting.Deadline
+           && Entries.TryGetValue(waiting.Key, out var e) && e.State == State.Pending;
 
     private static long WaitDeadline(Entry backloaded, Entry noBackload)
         => (noBackload.StartTick - backloaded.StartTick <= (long)WaitLimit.TotalMilliseconds ? backloaded.StartTick : noBackload.StartTick)

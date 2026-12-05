@@ -39,9 +39,10 @@ internal static partial class RequiredQualityPlan
             if (!Entries.TryGetValue(key, out entry) || entry.State != State.Pending || noWait)
                 return true;
             Svc.Log.Information($"[ExpertSolver] {CosmicLabel} {recipeId}：開工前先用目前的能力值 {Stats(craft)} 求 Raphael 後置進展最高品質巨集，最多等 {WaitLimit.TotalSeconds:0} 秒。");
-            return false;
+            return WaitFor(recipeId, key, entry.StartTick + (long)WaitLimit.TotalMilliseconds);
         }
-        return noWait || entry.State != State.Pending || Environment.TickCount64 - entry.StartTick > (long)WaitLimit.TotalMilliseconds;
+        return noWait || entry.State != State.Pending || Environment.TickCount64 - entry.StartTick > (long)WaitLimit.TotalMilliseconds
+               || WaitFor(recipeId, key, entry.StartTick + (long)WaitLimit.TotalMilliseconds);
     }
 
     /// <summary>

@@ -503,12 +503,13 @@ namespace Artisan.Autocraft
                                 P.TM.Enqueue(() => CraftingListFunctions.SetIngredients(SetIngredients), "EnduranceSetIngredientsLayout");
 
                             // 素材指派好之後才等解算：指派會改初始品質、觸發對應的解算；等的期間不重選配方、不重按素材。
-                            P.TM.Enqueue(() => !Enable || !RaphaelCache.InProgressAny(), RaphaelWaitMs, "EnduranceWaitRaphael");
+                            // 宇宙筆記開工前的求解（含不進 RaphaelCache 的固定巨集）也在這一步等完，開始製作那一步只給 500 ms。
+                            P.TM.Enqueue(() => !Enable || !RaphaelCache.InProgressAny() && Operations.CosmicPreStartSettled(RecipeID), RaphaelWaitMs, "EnduranceWaitRaphael");
                             P.TM.Enqueue(() => Operations.RepeatActualCraft(RecipeID), 500, "EnduranceNormalStart");
                             P.TM.Enqueue(() => Crafting.CurState is Crafting.State.WaitStart, 500, "EnduranceNormalWaitStart");
                             P.TM.Enqueue(() =>
                             {
-                                if (!RaphaelCache.InProgressAny() && !DutyPause.PopPending)
+                                if (!RaphaelCache.InProgressAny() && !RequiredQualityPlan.WaitingBeforeStart(RecipeID) && !DutyPause.PopPending)
                                 {
                                     if (FailedStarts.Count() >= 5 && FailedStarts.All(x => x > Environment.TickCount64 - (10 * 1000)))
                                     {

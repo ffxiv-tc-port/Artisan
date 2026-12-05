@@ -112,12 +112,8 @@ internal static partial class RequiredQualityPlan
     /// </summary>
     internal static void NoticeCosmicFallbackOnce(CraftState craft, Fallback fallback)
     {
-        if (!CosmicFallbackGoesToChat(craft, fallback))
-            return;
-        if (Noticed.Count >= 128)
-            Noticed.Clear();
-        if (Noticed.Add($"{craft.RecipeId}|{Stats(craft)}|{fallback.Reason}"))
-            Svc.Chat.Print($"[Artisan] {CosmicFallbackChatText(craft, fallback)}");
+        if (CosmicFallbackGoesToChat(craft, fallback))
+            PrintOnce(craft, fallback, CosmicFallbackChatText);
     }
 
     internal static bool CosmicFallbackGoesToChat(CraftState craft, Fallback fallback) => fallback.Reason switch
@@ -128,16 +124,5 @@ internal static partial class RequiredQualityPlan
     };
 
     internal static string CosmicFallbackChatText(CraftState craft, Fallback fallback)
-    {
-        var why = fallback.Reason switch
-        {
-            FallbackReason.ConditionPool => "This recipe's conditions include Excellent or Poor.".Loc(),
-            FallbackReason.NotSolvedInTime => "Raphael hadn't finished solving for your current stats (??) when the craft started; once solved, it applies from the next one.".Loc(Stats(craft)),
-            FallbackReason.SolveFailed => "Raphael couldn't solve it (??).".Loc(fallback.Failure),
-            FallbackReason.NotBackloaded => "Raphael's plan still adds quality after progress starts.".Loc(),
-            FallbackReason.NormalUnfinished => "Raphael's plan can't finish the craft with every step on Normal.".Loc(),
-            _ => "",
-        };
-        return "?? (Cosmic Exploration expert recipe): falling back from the fixed Raphael plan to the Expert Recipe Solver. ??".Loc(RecipeName(craft), why);
-    }
+        => "?? (Cosmic Exploration expert recipe): falling back from the fixed Raphael plan to the Expert Recipe Solver. ??".Loc(RecipeName(craft), PlanFallbackWhy(craft, fallback));
 }

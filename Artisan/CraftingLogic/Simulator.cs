@@ -328,10 +328,8 @@ public static class Simulator
                 next.IQStacks = 10;
             if (action == Skills.ByregotsBlessing)
                 next.IQStacks = 0;
-            if (action == Skills.HastyTouch)
-                next.ExpedienceLeft = 1;
-            else
-                next.ExpedienceLeft = 0;
+            // 實機：快速改革之後工匠的良機還在。其他不佔回合的動作沒有實機紀錄，照舊清掉。
+            next.ExpedienceLeft = action == Skills.HastyTouch ? 1 : action == Skills.QuickInnovation ? step.ExpedienceLeft : 0;
         }
 
         next.WasteNotLeft = action switch

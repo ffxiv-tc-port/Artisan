@@ -306,6 +306,10 @@ public class ExpertSolver : Solver
         && step.Durability - Simulator.GetDurabilityCost(step, Skills.HastyTouch) > 0
         && step.Durability - Simulator.GetDurabilityCost(step, Skills.HastyTouch) + (step.ManipulationLeft > 0 ? 5 : 0) > HastyKeepDurability(cfg, craft) && CU(craft, step, Skills.HastyTouch);
 
+    // 工匠的良機在身上時遊戲會把倉促換成冒進（耐久、CP 消耗相同）：回傳遊戲實際放的那招。
+    private static Skills HastyOrDaring(CraftState craft, StepState step)
+        => step.ExpedienceLeft > 0 && CU(craft, step, Skills.DaringTouch) ? Skills.DaringTouch : Skills.HastyTouch;
+
     // 必要品質配方差 1 點就失敗：放寬到 >0 成功率較高、每件約多 2 步；>5 量過成功率較低。沒有必要品質的配方量過會變差。
     private static int HastyKeepDurability(ExpertSolverSettings cfg, CraftState craft)
         => cfg.RequiredQualityHastyLowDurability && IsRequiredQualityExpert(craft) ? 0 : 10;
@@ -647,7 +651,7 @@ public class ExpertSolver : Solver
             // just use prudent
             if (step.Durability > Simulator.GetDurabilityCost(step, Skills.PrudentTouch) && Simulator.CanUseAction(craft, step, Skills.PrudentTouch))
                 return availableCP >= Simulator.GetCPCost(step, Skills.PrudentTouch) && HastyInsteadOfPrudent(cfg, craft, step)
-                    ? new(Skills.HastyTouch, "mid pre quality: iq (hasty instead of prudent)")
+                    ? new(HastyOrDaring(craft, step), "mid pre quality: iq (hasty instead of prudent)")
                     : new(Skills.PrudentTouch, "mid pre quality: iq");
         }
         else

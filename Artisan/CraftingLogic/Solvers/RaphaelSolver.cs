@@ -322,39 +322,21 @@ namespace Artisan.CraftingLogic.Solvers
             var reliable = EvaluatePlan(craft, reliableMacro.Steps);
             if (!ReliabilityFallbackApplies(craft) || !ReliabilityFallbackNeeded(reliable, cap) || token.IsCancellationRequested)
                 return (reliableMacro, backload);
-            using var process = new Process { StartInfo = CliStartInfo(fallbackArguments) };
-            using (token.Register(() =>
+            if (RunCli(fallbackArguments, token) is not { } run)
             {
-                try
-                {
-                    process.Kill();
-                }
-                catch (Exception)
-                {
-                }
-            }))
-            {
-                process.Start();
-                var errorTask = process.StandardError.ReadToEndAsync();
-                var output = process.StandardOutput.ReadToEnd();
-                var error = errorTask.Result.Trim();
-                process.WaitForExit();
-                if (token.IsCancellationRequested)
-                {
-                    Svc.Log.Information($"Raphael:配方 {craft.RecipeId} 在確保可靠度下做不到最高品質（{Describe(reliable)}／上限 {cap}），不確保可靠度的解還沒求完就被停止，照用原本的解。");
-                    return (reliableMacro, backload);
-                }
-                var alt = process.ExitCode == 0 ? NewSolution(key, craft, output, false) : null;
-                var fallback = alt is { Steps.Count: > 0 } ? EvaluatePlan(craft, alt.Steps) : default;
-                var detail = $"品質 {Describe(reliable)}→{(alt == null ? $"求解失敗（{DescribeCliFailure(error, process.ExitCode)}）" : Describe(fallback))}（上限 {cap}）、步數 {reliable.Steps}→{fallback.Steps}";
-                if (alt != null && PreferReliabilityFallback(reliable, fallback))
-                {
-                    Svc.Log.Information($"Raphael:配方 {craft.RecipeId} 在確保可靠度下做不到最高品質，改用不確保可靠度、不後置進展的解：{detail}。");
-                    return (alt, false);
-                }
-                Svc.Log.Information($"Raphael:配方 {craft.RecipeId} 在確保可靠度下做不到最高品質，但不確保可靠度的解沒有比較好，照用原本的解：{detail}。");
+                Svc.Log.Information($"Raphael:配方 {craft.RecipeId} 在確保可靠度下做不到最高品質（{Describe(reliable)}／上限 {cap}），不確保可靠度的解還沒求完就被停止，照用原本的解。");
                 return (reliableMacro, backload);
             }
+            var alt = run.ExitCode == 0 ? NewSolution(key, craft, run.Output, false) : null;
+            var fallback = alt is { Steps.Count: > 0 } ? EvaluatePlan(craft, alt.Steps) : default;
+            var detail = $"品質 {Describe(reliable)}→{(alt == null ? $"求解失敗（{DescribeCliFailure(run.Error, run.ExitCode)}）" : Describe(fallback))}（上限 {cap}）、步數 {reliable.Steps}→{fallback.Steps}";
+            if (alt != null && PreferReliabilityFallback(reliable, fallback))
+            {
+                Svc.Log.Information($"Raphael:配方 {craft.RecipeId} 在確保可靠度下做不到最高品質，改用不確保可靠度、不後置進展的解：{detail}。");
+                return (alt, false);
+            }
+            Svc.Log.Information($"Raphael:配方 {craft.RecipeId} 在確保可靠度下做不到最高品質，但不確保可靠度的解沒有比較好，照用原本的解：{detail}。");
+            return (reliableMacro, backload);
         }
 
         /// <param name="fallbackDeadline">
@@ -694,6 +676,34 @@ namespace Artisan.CraftingLogic.Solvers
             UseShellExecute = false,
             CreateNoWindow = true
         };
+
+        internal readonly record struct CliRun(string Output, string Error, int ExitCode);
+
+        /// <summary>跑一次 raphael-cli 等它結束（Error 已 Trim）；<paramref name="token"/> 取消就砍掉並回 null。例外照擲。</summary>
+        internal static CliRun? RunCli(string arguments, CancellationToken token)
+        {
+            if (token.IsCancellationRequested)
+                return null;
+            using var process = new Process { StartInfo = CliStartInfo(arguments) };
+            using (token.Register(() =>
+            {
+                try
+                {
+                    process.Kill();
+                }
+                catch (Exception)
+                {
+                }
+            }))
+            {
+                process.Start();
+                var errorTask = process.StandardError.ReadToEndAsync();
+                var output = process.StandardOutput.ReadToEnd();
+                var error = errorTask.Result.Trim();
+                process.WaitForExit();
+                return token.IsCancellationRequested ? null : new CliRun(output, error, process.ExitCode);
+            }
+        }
 
         /// <summary>raphael-cli 的 <c>--output-variables ids</c> 輸出 → 快取用的巨集（還沒配 ID）。</summary>
         internal static MacroSolverSettings.Macro NewSolution(string key, CraftState craft, string output, bool backload)

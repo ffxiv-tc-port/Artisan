@@ -9,7 +9,6 @@ using ECommons.LanguageHelpers;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -410,34 +409,17 @@ internal static partial class RequiredQualityPlan
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(Shutdown.Token);
             cts.CancelAfter(timeout);
-            using var process = new Process { StartInfo = RaphaelCache.CliStartInfo(args) };
-            process.Start();
-            using (cts.Token.Register(() =>
+            var run = RaphaelCache.RunCli(args, cts.Token);
+            if (Shutdown.IsCancellationRequested)
+                return;
+            if (run is not { } r)
+                result = Failed($"{timeout.TotalSeconds:0} 秒內沒算完");
+            else if (r.ExitCode != 0)
+                result = Failed($"raphael-cli 離開碼 {r.ExitCode}：{r.Error.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) ?? ""}");
+            else
             {
-                try
-                {
-                    process.Kill();
-                }
-                catch (Exception)
-                {
-                }
-            }))
-            {
-                var errorTask = process.StandardError.ReadToEndAsync();
-                var output = process.StandardOutput.ReadToEnd();
-                var error = errorTask.Result.Trim();
-                process.WaitForExit();
-                if (Shutdown.IsCancellationRequested)
-                    return;
-                if (cts.IsCancellationRequested)
-                    result = Failed($"{timeout.TotalSeconds:0} 秒內沒算完");
-                else if (process.ExitCode != 0)
-                    result = Failed($"raphael-cli 離開碼 {process.ExitCode}：{error.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) ?? ""}");
-                else
-                {
-                    var steps = RaphaelCache.NewSolution(key, craft, output, backload).Steps.Select(s => s.Action).Where(a => a != Skills.None).ToArray();
-                    result = steps.Length > 0 ? new(State.Ready, steps, "", start) : Failed("raphael-cli 沒有給出解");
-                }
+                var steps = RaphaelCache.NewSolution(key, craft, r.Output, backload).Steps.Select(s => s.Action).Where(a => a != Skills.None).ToArray();
+                result = steps.Length > 0 ? new(State.Ready, steps, "", start) : Failed("raphael-cli 沒有給出解");
             }
         }
         catch (Exception ex)

@@ -4,8 +4,6 @@ using ECommons.DalamudServices;
 using ECommons.LanguageHelpers;
 using System;
 using System.Collections.Concurrent;
-using System.Diagnostics;
-using System.Threading;
 
 namespace Artisan.CraftingLogic.Solvers
 {
@@ -65,8 +63,6 @@ namespace Artisan.CraftingLogic.Solvers
             return n.Text;
         }
 
-        internal readonly record struct CliRun(string Output, string Error, int ExitCode);
-
         internal enum DelineationOutcome
         {
             /// <summary>不帶這兩招也做得到目標，用不帶的解。</summary>
@@ -111,32 +107,6 @@ namespace Artisan.CraftingLogic.Solvers
             result = withRun;
             backload = withBackload;
             return DelineationOutcome.WithNeeded;
-        }
-
-        /// <summary>跑一次 raphael-cli 等它結束；<paramref name="token"/> 取消就砍掉並回 null。</summary>
-        private static CliRun? RunCli(string arguments, CancellationToken token)
-        {
-            if (token.IsCancellationRequested)
-                return null;
-            using var process = new Process { StartInfo = CliStartInfo(arguments) };
-            using (token.Register(() =>
-            {
-                try
-                {
-                    process.Kill();
-                }
-                catch (Exception)
-                {
-                }
-            }))
-            {
-                process.Start();
-                var errorTask = process.StandardError.ReadToEndAsync();
-                var output = process.StandardOutput.ReadToEnd();
-                var error = errorTask.Result.Trim();
-                process.WaitForExit();
-                return token.IsCancellationRequested ? null : new CliRun(output, error, process.ExitCode);
-            }
         }
 
         // 同一道配方每次載入只在聊天欄說一次（換食物能力值變了會重求）。

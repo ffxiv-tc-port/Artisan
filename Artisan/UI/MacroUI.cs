@@ -141,7 +141,7 @@ namespace Artisan.UI
                     Skills.TouchComboRefined => Simulator.NextTouchComboRefined(new StepState { PrevComboAction = previousAction }, AllSkillsUnlocked),
                     _ => step.Action,
                 };
-                output +=action == Skills.AdvancedTouch ? (advancedComboReady ? 18 : 46) : Simulator.GetBaseCPCost(action, previousAction);
+                output += Simulator.GetBaseCPCost(action, previousAction, advancedComboReady);
                 advancedComboReady = Simulator.AdvancedTouchComboReadyAfter(action, previousAction);
                 previousAction = action;
             }

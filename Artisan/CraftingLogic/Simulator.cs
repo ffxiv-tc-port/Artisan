@@ -512,7 +512,8 @@ public static class Simulator
         return rate;
     }
 
-    public static int GetBaseCPCost(Skills action, Skills prevAction) => action switch
+    /// 上級加工只看前一招判不出有沒有連上（中級加工本身要接在加工後面），連擊狀態由 <paramref name="advancedTouchComboReady"/> 給（<see cref="AdvancedTouchComboReadyAfter"/>）。
+    public static int GetBaseCPCost(Skills action, Skills prevAction, bool advancedTouchComboReady) => action switch
     {
         Skills.CarefulSynthesis => 7,
         Skills.Groundwork => 18,
@@ -521,7 +522,7 @@ public static class Simulator
         Skills.MuscleMemory => 6,
         Skills.BasicTouch => 18,
         Skills.StandardTouch => prevAction == Skills.BasicTouch ? 18 : 32,
-        Skills.AdvancedTouch => prevAction is Skills.StandardTouch or Skills.Observe ? 18 : 46,
+        Skills.AdvancedTouch => advancedTouchComboReady ? 18 : 46,
         Skills.PreparatoryTouch => 40,
         Skills.PreciseTouch => 18,
         Skills.PrudentTouch => 25,
@@ -546,7 +547,7 @@ public static class Simulator
 
     public static int GetCPCost(StepState step, Skills action)
     {
-        var cost = action == Skills.AdvancedTouch ? (step.AdvancedTouchComboReady ? 18 : 46) : GetBaseCPCost(action, step.PrevComboAction);
+        var cost = GetBaseCPCost(action, step.PrevComboAction, step.AdvancedTouchComboReady);
         if (step.Condition == Condition.Pliant)
             cost -= cost / 2; // round up
         return cost;

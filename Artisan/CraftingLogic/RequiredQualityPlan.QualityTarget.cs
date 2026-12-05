@@ -31,7 +31,7 @@ internal static partial class RequiredQualityPlan
             if (!PoolSupported(craft) || !UsesExpertSolver(craft))
                 return;
             var key = Key(craft);
-            if (Entries.ContainsKey(key))
+            if (TryGetEntry(key, out _))
                 return;
             Start(craft, key);
             Svc.Log.Information($"[ExpertSolver] {FinalLabel} {finalId} 有品質目標 ≥{percent}%：先在背景用目前的能力值 {Stats(craft)} 求 Raphael 後置進展最高品質巨集（不等，開工前沒求完就改走專家解算器＋目標）。");
@@ -83,7 +83,7 @@ internal static partial class RequiredQualityPlan
         var key = Key(craft);
         if (!PoolSupported(craft))
             why = $"配方狀態池有最高品質或低品質（{craft.ConditionFlags}），不用固定巨集";
-        else if (!Entries.TryGetValue(key, out var entry))
+        else if (!TryGetEntry(key, out var entry))
         {
             Start(craft, key);
             why = "開工前沒有這組能力值的最高品質巨集（已送出求解，下一件起可用）";

@@ -7,6 +7,7 @@ using ECommons.LanguageHelpers;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -38,7 +39,17 @@ internal static partial class RequiredQualityPlan
     /// </summary>
     internal readonly record struct Fallback(FallbackReason Reason, int NormalQuality = -1, string Failure = "");
 
-    private sealed record Entry(State State, Skills[] Steps, string Failure, long StartTick);
+    // RetryAt＝暫時性失敗（逾時、例外、raphael-cli 離開碼非 0）可以自動重求的時刻；0＝不重求（成功、確定求不出來、已重求過一次）。
+    private sealed record Entry(State State, Skills[] Steps, string Failure, long StartTick)
+    {
+        public long RetryAt { get; init; }
+    }
+
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(5);
+
+    // 暫時性失敗過了 RetryDelay 就當成沒有這筆，呼叫端照「沒有解」的路徑送出求解（Start 會記成重求）。
+    private static bool TryGetEntry(string key, [MaybeNullWhen(false)] out Entry entry)
+        => Entries.TryGetValue(key, out entry) && !(entry.State == State.Failed && entry.RetryAt != 0 && Environment.TickCount64 >= entry.RetryAt);
 
     private static readonly ConcurrentDictionary<string, Entry> Entries = new(StringComparer.Ordinal);
     private static readonly CancellationTokenSource Shutdown = new();
@@ -84,7 +95,7 @@ internal static partial class RequiredQualityPlan
             return true;
 
         var key = Key(craft);
-        if (!Entries.TryGetValue(key, out var entry))
+        if (!TryGetEntry(key, out var entry))
         {
             Start(craft, key);
             if (!Entries.TryGetValue(key, out entry) || entry.State != State.Pending)
@@ -107,7 +118,7 @@ internal static partial class RequiredQualityPlan
         if (!outcome.Backloaded || !outcome.Done || outcome.Quality >= craft.CraftRequiredQuality)
             return true;
         var noKey = key + NoBackloadSuffix;
-        if (!Entries.TryGetValue(noKey, out var noEntry))
+        if (!TryGetEntry(noKey, out var noEntry))
         {
             Start(craft, noKey, false);
             if (!Entries.TryGetValue(noKey, out noEntry) || noEntry.State != State.Pending)
@@ -174,7 +185,7 @@ internal static partial class RequiredQualityPlan
         }
 
         var key = Key(craft);
-        if (!Entries.TryGetValue(key, out var entry))
+        if (!TryGetEntry(key, out var entry))
         {
             Start(craft, key);
             if (Entries.TryGetValue(key, out entry) && entry.State == State.Failed)
@@ -262,7 +273,7 @@ internal static partial class RequiredQualityPlan
     private static Solver? TryCreateNoBackload(CraftState craft, StepState initialStep, string key, out string why)
     {
         var noKey = key + NoBackloadSuffix;
-        if (!Entries.TryGetValue(noKey, out var entry))
+        if (!TryGetEntry(noKey, out var entry))
         {
             Start(craft, noKey, false);
             why = Entries.TryGetValue(noKey, out entry) && entry.State == State.Failed
@@ -415,18 +426,39 @@ internal static partial class RequiredQualityPlan
             Entries[key] = Failed("第 1 步閒靜就補滿品質，求解不後置進展");
             return;
         }
+        var retry = Entries.TryGetValue(key, out var old) && old.State == State.Failed;
         var start = Environment.TickCount64;
         Entries[key] = new(State.Pending, [], "", start);
         var timeout = TimeSpan.FromMinutes(Math.Max(1, P.Config.RaphaelSolverConfig.TimeOutMins));
         var chain = craft.Recipe.MissionChainOf();
         var label = chain.IsFinal(craft.RecipeId) ? "連續製作任務成品" : chain.IsIntermediate(craft.RecipeId) ? "必要品質中間素材" : CosmicLabel;
-        Task.Run(() => Solve(key, craft, args, timeout, start, label, backload));
+        if (retry)
+            Svc.Log.Information($"[ExpertSolver] {label} {craft.RecipeId}：上次求解是暫時性失敗（{old!.Failure}），已過 {RetryDelay.TotalMinutes:0} 分鐘，重求一次（能力值 {Stats(craft)}）。");
+        Task.Run(() => Solve(key, craft, args, timeout, start, label, backload, retry));
+    }
+
+    /// <summary>
+    /// 清除鈕用：清掉 Entries 裡已求完（成功或失敗）的項，求解中的不動；<paramref name="recipeId"/> 非 0＝只清這道配方。
+    /// 之後開工前照「沒有解」重求。只在框架執行緒呼叫。
+    /// </summary>
+    internal static int ForgetSolved(uint recipeId = 0)
+    {
+        var prefix = $"{recipeId}/";
+        var removed = 0;
+        foreach (var kv in Entries)
+            if (kv.Value.State != State.Pending && (recipeId == 0 || kv.Key.StartsWith(prefix, StringComparison.Ordinal))
+                && Entries.TryRemove(kv.Key, out _))
+                removed++;
+        return removed;
     }
 
     private static Entry Failed(string why) => new(State.Failed, [], why, Environment.TickCount64);
 
+    private static Entry FailedTransient(string why, bool retried)
+        => new(State.Failed, [], why, Environment.TickCount64) { RetryAt = retried ? 0 : Environment.TickCount64 + (long)RetryDelay.TotalMilliseconds };
+
     // 背景執行緒：不讀 P.Config，例外一律收成失敗。
-    private static void Solve(string key, CraftState craft, string args, TimeSpan timeout, long start, string label, bool backload)
+    private static void Solve(string key, CraftState craft, string args, TimeSpan timeout, long start, string label, bool backload, bool retried)
     {
         Entry result;
         try
@@ -437,9 +469,9 @@ internal static partial class RequiredQualityPlan
             if (Shutdown.IsCancellationRequested)
                 return;
             if (run is not { } r)
-                result = Failed($"{timeout.TotalSeconds:0} 秒內沒算完");
+                result = FailedTransient($"{timeout.TotalSeconds:0} 秒內沒算完", retried);
             else if (r.ExitCode != 0)
-                result = Failed($"raphael-cli 離開碼 {r.ExitCode}：{r.Error.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) ?? ""}");
+                result = FailedTransient($"raphael-cli 離開碼 {r.ExitCode}：{r.Error.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) ?? ""}", retried);
             else
             {
                 var steps = RaphaelCache.NewSolution(key, craft, r.Output, backload).Steps.Select(s => s.Action).Where(a => a != Skills.None).ToArray();
@@ -448,13 +480,14 @@ internal static partial class RequiredQualityPlan
         }
         catch (Exception ex)
         {
-            result = Failed(ex.Message);
+            result = FailedTransient(ex.Message, retried);
         }
         Entries[key] = result;
         var kind = backload ? "後置進展解" : "不後置進展的解";
         if (!Shutdown.IsCancellationRequested)
             Svc.Log.Information(result.State == State.Ready
                 ? $"[ExpertSolver] {label} {craft.RecipeId} 的 Raphael {kind}求完：{result.Steps.Length} 步，{(Environment.TickCount64 - start) / 1000.0:0.0} 秒（能力值 {Stats(craft)}）。"
-                : $"[ExpertSolver] {label} {craft.RecipeId} 的 Raphael {kind}求不出來：{result.Failure}（能力值 {Stats(craft)}）。");
+                : $"[ExpertSolver] {label} {craft.RecipeId} 的 Raphael {kind}求不出來：{result.Failure}（能力值 {Stats(craft)}）"
+                  + (result.RetryAt != 0 ? $"，{RetryDelay.TotalMinutes:0} 分鐘後自動重求一次。" : "。"));
     }
 }

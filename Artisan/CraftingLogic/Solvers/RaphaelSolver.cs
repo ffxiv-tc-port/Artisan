@@ -1183,7 +1183,10 @@ namespace Artisan.CraftingLogic.Solvers
                     if (ImGui.Button("Build Raphael Solution".Loc(), new Vector2(ImGui.GetContentRegionAvail().X, 25f.Scale())))
                     {
                         // 使用者明確要求重新求解 —— 先清掉「已知失敗」,不然 Build 會直接短路。
+                        // 同一道配方的開工前自動求解紀錄與固定巨集的解也一起清，之後開工前會重求。
                         FailedSolves.TryRemove(GetFailureKey(craft), out _);
+                        CosmicRaphaelGate.ForgetAttempts(craft.RecipeId);
+                        RequiredQualityPlan.ForgetSolved(craft.RecipeId);
                         Build(craft, TempConfigs[key]);
                     }
                 }
@@ -1348,6 +1351,8 @@ namespace Artisan.CraftingLogic.Solvers
                 P.Config.RaphaelSolverCacheV3.Clear();
                 // 連「這個 session 求解失敗過」的紀錄一起清掉,不然按了清除還是不會重新求解。
                 RaphaelCache.FailedSolves.Clear();
+                CosmicRaphaelGate.ForgetAttempts();
+                RequiredQualityPlan.ForgetSolved();
                 changed |= true;
             }
 

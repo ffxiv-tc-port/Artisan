@@ -93,6 +93,17 @@ internal static class CosmicRaphaelGate
         return true;
     }
 
+    /// <summary>
+    /// 清除鈕用：忘掉「這組條件開工前已經自動求過一次」，之後 IPC 驅動的開工前再自動求一次；<paramref name="recipeId"/> 非 0＝只忘這道配方。
+    /// </summary>
+    internal static void ForgetAttempts(uint recipeId = 0)
+    {
+        if (recipeId == 0)
+            Attempted.Clear();
+        else
+            Attempted.RemoveWhere(k => k.StartsWith($"{recipeId}/", StringComparison.Ordinal));
+    }
+
     /// <summary>開工那一刻：沒指定解算器、這個功能開著，卻不是用 Raphael 開工 ⇒ 說明原因（同一組條件一次）。</summary>
     internal static void NoticeAtStart(RecipeConfig? config, CraftState craft, ISolverDefinition.Desc chosen)
     {

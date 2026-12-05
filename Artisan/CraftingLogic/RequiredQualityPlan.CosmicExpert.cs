@@ -33,7 +33,7 @@ internal static partial class RequiredQualityPlan
         // 連續製作任務成品（限時、全通常幾乎到不了上限）只在背景求，不擋開工。
         var noWait = recipe.MissionChainOf().IsFinal(recipeId);
         var key = Key(craft);
-        if (!Entries.TryGetValue(key, out var entry))
+        if (!TryGetEntry(key, out var entry))
         {
             Start(craft, key);
             if (!Entries.TryGetValue(key, out entry) || entry.State != State.Pending || noWait)
@@ -66,7 +66,7 @@ internal static partial class RequiredQualityPlan
         }
 
         var key = Key(craft);
-        if (!Entries.ContainsKey(key))
+        if (!TryGetEntry(key, out _))
             Start(craft, key);
         if (!Entries.TryGetValue(key, out var entry) || entry.State == State.Pending)
         {

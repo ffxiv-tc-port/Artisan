@@ -1315,9 +1315,11 @@ public class ExpertSolver : Solver
         var regen = 5 * Math.Min(step.ManipulationLeft, synths - 1);
         int MinFinishCP(int repairs)
         {
+            // 現在這一下精修只補到耐久上限；之後的精修等耐久夠低才放，算滿 30。
+            var dura = repairs == 0 ? step.Durability : Math.Min(craft.CraftDurability, step.Durability + 30) + 30 * (repairs - 1);
             var best = int.MaxValue;
             for (var prudent = 0; prudent < synths; ++prudent)
-                if (step.Durability + regen + 30 * repairs - 10 * (synths - 1 - prudent) - 5 * prudent > 0)
+                if (dura + regen - 10 * (synths - 1 - prudent) - 5 * prudent > 0)
                     best = Math.Min(best, 7 * (synths - prudent) + 18 * prudent + Simulator.GetCPCost(step, Skills.MastersMend) * repairs);
             return best;
         }

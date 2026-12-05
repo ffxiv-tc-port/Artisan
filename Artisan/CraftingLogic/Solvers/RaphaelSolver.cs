@@ -245,8 +245,9 @@ namespace Artisan.CraftingLogic.Solvers
             return Tasks.ContainsKey(key) && FreeOpenerChecked.TryGetValue(key, out var state) && state == 1;
         }
 
-        // 計畫的通常狀態品質每份解只算一次：配方視窗的提示每幀都會建解算器。
-        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<MacroSolverSettings.Macro, System.Runtime.CompilerServices.StrongBox<PlanOutcome>> PlanOutcomes = new();
+        // 計畫的通常狀態品質每份解、每個加工精度只算一次：配方視窗的提示每幀都會建解算器；
+        // 同一份解會在加工精度較高時被重用（HasSolution 只要求 ≤），品質跟著變。
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<MacroSolverSettings.Macro, ConcurrentDictionary<int, PlanOutcome>> PlanOutcomes = new();
 
         /// <summary>
         /// 這份解要不要包 <see cref="FullQualityGambleSolver"/>：高難+ 按品質計分的成品、任務有奇蹟之材且有開、
@@ -260,7 +261,7 @@ namespace Artisan.CraftingLogic.Solvers
             var cap = Calculations.RecipeMaxQuality(craft.Recipe, craft.LevelTable);
             if (items <= 0 || cap <= 0)
                 return null;
-            var plan = PlanOutcomes.GetValue(solution, m => new(EvaluatePlan(craft, m.Steps))).Value;
+            var plan = PlanOutcomes.GetValue(solution, _ => new()).GetOrAdd(craft.StatControl, _ => EvaluatePlan(craft, solution.Steps));
             return plan.Done && plan.Quality >= cap ? null : (plan.Done ? plan.Quality : 0, cap, items);
         }
 

@@ -266,22 +266,6 @@ public class OpportunisticSolver : Solver, ICraftValidator
                 return null;
             actions = 1;
         }
-
-        for (var guard = 0; Simulator.Status(craft, cur) == Simulator.CraftStatus.InProgress; ++guard)
-        {
-            if (guard >= RolloutStepLimit)
-                return null; // solver is not converging - treat as a failure rather than hanging the game thread
-
-            var action = solver.Solve(craft, cur).Action;
-            if (action == Skills.None)
-                return null;
-
-            var (r, next) = Simulator.Execute(craft, cur, action, 0, 1);
-            if (r == Simulator.ExecuteResult.CantUse)
-                return null;
-            cur = next;
-            ++actions;
-        }
-        return (cur, actions);
+        return Playout.Run(solver, craft, cur, RolloutStepLimit, out var rest) is { } end ? (end, actions + rest) : null;
     }
 }

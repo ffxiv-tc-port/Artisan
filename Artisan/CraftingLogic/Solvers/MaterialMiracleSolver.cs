@@ -164,22 +164,7 @@ public class MaterialMiracleSolver : Solver, ICraftValidator
     /// 否則擲骰慣例(roll=1)自己會挑狀態,比出來的差異就分不清是誰造成的。
     /// </summary>
     private static StepState? Rollout(Solver solver, CraftState craft, StepState step, Condition pinned)
-    {
-        var cur = step with { Condition = pinned };
-        for (var guard = 0; Simulator.Status(craft, cur) == Simulator.CraftStatus.InProgress; ++guard)
-        {
-            if (guard >= RolloutStepLimit)
-                return null; // 沒收斂:當成失敗,不要把遊戲執行緒吊死
-            var action = solver.Solve(craft, cur).Action;
-            if (action == Skills.None)
-                return null;
-            var (res, next) = Simulator.Execute(craft, cur, action, 0, 1);
-            if (res == Simulator.ExecuteResult.CantUse)
-                return null;
-            cur = next with { Condition = pinned };
-        }
-        return cur;
-    }
+        => Playout.Run(solver, craft, step, RolloutStepLimit, out _, pinned: pinned);
 
     // 與 OpportunisticSolver 同一個理由:Simulator 的品質**從不封頂**,
     // 兩條都已經滿品質的路會因為溢出值誰大而被判成「更好」。比較前一律夾回遊戲真正記錄的上限。

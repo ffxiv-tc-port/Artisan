@@ -162,22 +162,10 @@ namespace Artisan.CraftingLogic.Solvers
             // 🔴 一定要先把政策釘進複製品,否則 Solve 又會走進這道閘門 → 無窮遞迴。
             var probe = (StandardSolver)Clone();
             probe._delegateDuringMiracle = delegateDuringMiracle;
-            var cur = step;
-            for (var guard = 0; Simulator.Status(craft, cur) == Simulator.CraftStatus.InProgress; ++guard)
-            {
-                if (guard >= GateRolloutCap)
-                    return 0; // 沒收斂:當成做不出來,不要把遊戲執行緒吊死
-                var action = probe.Solve(craft, cur).Action;
-                if (action == Skills.None)
-                    return 0;
-                var (res, next) = Simulator.Execute(craft, cur, action, rng.NextSingle(), rng.NextSingle());
-                if (res == Simulator.ExecuteResult.CantUse)
-                    return 0;
-                cur = next;
-            }
-            if (cur.Progress < craft.CraftProgress || craft.CraftQualityMax <= 0)
+            var end = Playout.Run(probe, craft, step, GateRolloutCap, out _, rng);
+            if (end == null || end.Progress < craft.CraftProgress || craft.CraftQualityMax <= 0)
                 return 0;
-            return Math.Min(1.0, (double)cur.Quality / craft.CraftQualityMax);
+            return Math.Min(1.0, (double)end.Quality / craft.CraftQualityMax);
         }
 
         private static bool InTouchRotation(CraftState craft, StepState step)

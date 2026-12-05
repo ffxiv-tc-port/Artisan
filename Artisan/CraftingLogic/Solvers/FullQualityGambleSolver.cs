@@ -79,20 +79,7 @@ public class FullQualityGambleSolver : Solver, ICraftValidator
 
     /// <summary>從這裡只做進展（必成功、狀態不變好）做得完。</summary>
     private static bool CanFinish(CraftState craft, StepState step)
-    {
-        var cur = step;
-        for (var guard = 0; Simulator.Status(craft, cur) == Simulator.CraftStatus.InProgress; ++guard)
-        {
-            var action = guard < FinishCheckStepLimit ? Progress.Solve(craft, cur).Action : Skills.None;
-            if (action == Skills.None)
-                return false;
-            var (res, next) = Simulator.Execute(craft, cur, action, 0, 1);
-            if (res == Simulator.ExecuteResult.CantUse)
-                return false;
-            cur = next;
-        }
-        return cur.Progress >= craft.CraftProgress;
-    }
+        => Playout.Run(Progress, craft, step, FinishCheckStepLimit, out _) is { } end && end.Progress >= craft.CraftProgress;
 
     private void Decide(StepState step)
     {

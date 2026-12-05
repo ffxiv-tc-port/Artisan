@@ -205,18 +205,7 @@ public class MacroSolver : Solver, ICraftValidator
     {
         var probe = (MacroSolver)Clone();
         probe._skipUnchecked = true;
-        var cur = step;
-        for (var guard = 0; Simulator.Status(craft, cur) == Simulator.CraftStatus.InProgress; ++guard)
-        {
-            var action = guard < SkipCheckStepLimit ? probe.Solve(craft, cur).Action : Skills.None;
-            if (action == Skills.None)
-                return false;
-            var (res, next) = Simulator.Execute(craft, cur, action, 0, 1);
-            if (res == Simulator.ExecuteResult.CantUse)
-                return false;
-            cur = next;
-        }
-        return cur.Progress >= craft.CraftProgress;
+        return Playout.Run(probe, craft, step, SkipCheckStepLimit, out _) is { } end && end.Progress >= craft.CraftProgress;
     }
 
     private Skills NextPlannedAction() => FindPlanned(_nextStep, _ => true) is var i and >= 0 ? _macro.Steps[i].Action : Skills.None;

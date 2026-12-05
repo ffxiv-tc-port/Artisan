@@ -735,7 +735,7 @@ public class ExpertSolver : Solver
             && effectiveDura <= LowDuraTrainedPerfectionEffectiveDurability;
         if (lowDuraTP && !step.TrainedPerfectionActive && CU(craft, step, Skills.TrainedPerfection))
             return new(Skills.TrainedPerfection, "mid start quality: low dura trained perfection");
-        if (cfg.MidGSBeforeInno && step.Condition != Condition.Primed && (step.Condition == Condition.Pliant || effectiveDura > 20 || lowDuraTP) && freeCP >= Simulator.GetCPCost(step, Skills.GreatStrides) + 18 + 7 + 18 && CU(craft, step, Skills.GreatStrides))
+        if (cfg.MidGSBeforeInno && step.Condition != Condition.Primed && (step.Condition == Condition.Pliant || effectiveDura > 20) && freeCP >= Simulator.GetCPCost(step, Skills.GreatStrides) + 18 + 7 + 18 && CU(craft, step, Skills.GreatStrides))
             return new(Skills.GreatStrides, "mid start quality");
         // just inno and react to what happens...
         return new(Skills.Innovation, "mid start quality");

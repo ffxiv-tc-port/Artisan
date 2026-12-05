@@ -86,6 +86,7 @@ public class ExpertSolverSettings
     public bool QuickInnovationWaitForIQ = true; // specialist: quick innovation waits for 3 iq stacks unless it finishes quality; at 10 iq it replaces tricks on good
     public bool ConditionTweaks2 = true; // expert recipes: four more condition rules (see ExpertSolver.ConditionTweaks2Rule); off = as before
     public bool RequiredQualityHastyLowDurability = true; // required-quality expert recipes: ConditionTweaks rule 2 (hasty instead of prudent) only needs durability > 0 afterwards instead of > 10; off = as before
+    public bool LowDurabilityStuckRepair = false; // same situation as LowDurabilityNoIdleObserve, but only once durability is too low even for prudent touch (fewer steps, lower success)
     // 非 public＝不存檔、不進 UI；只給 ExplainRules 逐條關掉比對用。
     internal ExpertSolver.ConditionTweaks2Rule ConditionTweaks2Off;
     // 宇宙連續製作任務（MissionChainOf 不是 default）的兩道專家配方改用任務鏈設定組，蓋掉的欄位見 ExpertSolver.EffectiveConfig。
@@ -189,6 +190,9 @@ public class ExpertSolverSettings
         changed |= ImGui.Checkbox("Very low durability without ?? before ?? has 10 stacks: stop using ?? to wait for ??; on ?? use ??, otherwise repair at full price right away".Loc(
             Skills.Manipulation.NameOfAction(), Buffs.InnerQuiet.NameOfBuff(), Skills.Observe.NameOfAction(), Condition.Pliant.ToLocalizedString(), Condition.Primed.ToLocalizedString(), Skills.Manipulation.NameOfAction()), ref LowDurabilityNoIdleObserve);
         ImGuiComponents.HelpMarker("Saves 2~13 steps per craft, but full-price repairs cost more CP than waiting: in offline measurement the success rate of required-quality Cosmic Exploration recipes dropped by 0.3~3 points, and by up to 9 points on the hardest one. Off by default; turn on only if time matters more than success.".Loc());
+        changed |= ImGui.Checkbox("Durability too low even for ?? without ?? before ?? has 10 stacks: stop using ?? to wait for ??; on ?? use ??, otherwise repair at full price right away".Loc(
+            Skills.PrudentTouch.NameOfAction(), Skills.Manipulation.NameOfAction(), Buffs.InnerQuiet.NameOfBuff(), Skills.Observe.NameOfAction(), Condition.Pliant.ToLocalizedString(), Condition.Primed.ToLocalizedString(), Skills.Manipulation.NameOfAction()), ref LowDurabilityStuckRepair);
+        ImGuiComponents.HelpMarker(LowDurabilityStuckRepairHelp());
         changed |= ImGui.Checkbox("Specialist: keep ?? until ?? has 3 stacks (unless it finishes ??); at 10 stacks use it instead of ?? on ??".Loc(
             Skills.QuickInnovation.NameOfAction(), Buffs.InnerQuiet.NameOfBuff(), QualityString, Skills.TricksOfTrade.NameOfAction(), Condition.Good.ToLocalizedString()), ref QuickInnovationWaitForIQ);
         ImGuiComponents.HelpMarker("At low stacks it adds little quality. Offline measurement: success rate unchanged or slightly higher, 0.2~0.4 fewer steps per craft. Off: as before.".Loc());
@@ -239,6 +243,10 @@ public class ExpertSolverSettings
             Condition.Pliant.ToLocalizedString(), Skills.ImmaculateMend.NameOfAction(),
             ProgressString, Buffs.InnerQuiet.NameOfBuff(), Condition.Good.ToLocalizedString(), Condition.Excellent.ToLocalizedString(), Skills.PreciseTouch.NameOfAction(), ProgressString,
             Buffs.InnerQuiet.NameOfBuff(), Condition.Primed.ToLocalizedString(), Skills.Innovation.NameOfAction(), Skills.Observe.NameOfAction());
+
+    private static string LowDurabilityStuckRepairHelp()
+        => "Applies only when durability is too low for any action that uses it (5 or less, 3 or less on ??); the option above already applies at 10 or less. Waiting for ?? costs less CP, so this trades success for time. Offline measurement (742-type required-quality Cosmic Exploration recipes): success 0.6~0.8 points lower non-specialist, 0.07 lower specialist; 2~5 fewer steps per craft, and crafts of 70 steps or more drop from 4~6% to 0.3~3%. Some other expert recipes drop more (up to about 6 points). Off by default; turn on only if time matters more than success.".Loc(
+            Condition.Sturdy.ToLocalizedString(), Condition.Pliant.ToLocalizedString());
 
     // 列出的欄位與值必須和 ExpertSolver.EffectiveConfig 的任務鏈覆寫一致；選項名稱沿用上面勾選的同一份翻譯。
     private static string MissionChainHelp()

@@ -438,12 +438,16 @@ public class ExpertSolver : Solver
             rules.Add(("CP不夠做滿品質的配方在累積內靜時放改革", c => c.InnovationWhileBuildingIQ = false));
         if (cfg.ConditionTweaks)
             rules.Add((ConditionTweaksRuleName, c => c.ConditionTweaks = false));
-        if (cfg.ConditionTweaks && cfg.RequiredQualityHastyLowDurability && IsRequiredQualityExpert(craft))
+        // 下面幾條在碼裡另有配方／設定前提，前提不成立就永遠不會改變建議，不列進清單。
+        if (cfg.RequiredQualityHastyLowDurability && IsRequiredQualityExpert(craft) && ConditionTweaksBigRecipe(cfg, craft))
             rules.Add(("疊內靜時倉促取代儉約加工，放完耐久只要 >0", c => c.RequiredQualityHastyLowDurability = false));
-        if (cfg.LowDurabilitySturdyPrudent)
+        var lowDuraBaitsPliant = cfg.MidBaitPliantWithObservePreQuality && craft.ConditionFlags.HasFlag(ConditionFlags.Pliant);
+        if (cfg.LowDurabilitySturdyPrudent && lowDuraBaitsPliant)
             rules.Add(("耐久很低、沒有掌握時結實放儉約加工／儉約製作，不觀察", c => c.LowDurabilitySturdyPrudent = false));
-        if (cfg.LowDurabilityNoIdleObserve)
+        if (cfg.LowDurabilityNoIdleObserve && lowDuraBaitsPliant)
             rules.Add(("耐久很低、沒有掌握時不觀察等高效：長持續放掌握、其他狀態直接原價補耐久", c => c.LowDurabilityNoIdleObserve = false));
+        if (cfg.LowDurabilityStuckRepair && lowDuraBaitsPliant)
+            rules.Add(("耐久低到放不了儉約加工、沒有掌握時不觀察等高效：長持續放掌握、其他狀態直接原價補耐久", c => c.LowDurabilityStuckRepair = false));
         if (cfg.QuickInnovationWaitForIQ && cfg.QuickInnovationOnGood && craft.Specialist)
             rules.Add(($"快速改革留到內靜 {QuickInnovationMinIQ} 層以上，內靜 10 層遇高品質改放它不放秘訣", c => c.QuickInnovationWaitForIQ = false));
         if (cfg.ConditionTweaks2)
@@ -1004,6 +1008,7 @@ public class ExpertSolver : Solver
     /// 耐久很低、沒有掌握、原本要觀察等高效（MidBaitPliantWithObservePreQuality）時的替代；None＝照原本流程。
     /// 結實：儉約加工／儉約製作只耗 3 耐久，之後補耐久（多半是巧奪天工）照樣補滿，等於白賺一次內靜或進展。
     /// 其餘（LowDurabilityNoIdleObserve）：不再等高效，長持續放掌握、其他狀態原價補耐久；省步數但多花 CP，量過成功率略降 ⇒ 預設關。
+    /// LowDurabilityStuckRepair：同上，但只在耐久低到連儉約加工都放不了時；同樣拿成功率換步數 ⇒ 預設關。
     private static Skills LowDurabilityAction(ExpertSolverSettings cfg, CraftState craft, StepState step, int availableCP, bool wantProgress)
     {
         if (step.Condition == Condition.Sturdy && cfg.LowDurabilitySturdyPrudent)
@@ -1014,7 +1019,8 @@ public class ExpertSolver : Solver
             if (wantProgress && step.Durability > Simulator.GetDurabilityCost(step, Skills.PrudentSynthesis) && availableCP >= Simulator.GetCPCost(step, Skills.PrudentSynthesis) && CU(craft, step, Skills.PrudentSynthesis))
                 return SafeCraftAction(craft, step, Skills.PrudentSynthesis);
         }
-        if (!cfg.LowDurabilityNoIdleObserve)
+        var stuck = cfg.LowDurabilityStuckRepair && step.Durability <= Simulator.GetDurabilityCost(step, Skills.PrudentTouch);
+        if (!cfg.LowDurabilityNoIdleObserve && !stuck)
             return Skills.None;
         if (step.Condition == Condition.Primed && cfg.MidPrimedManipPreQuality && availableCP >= Simulator.GetCPCost(step, Skills.Manipulation) && CU(craft, step, Skills.Manipulation))
             return Skills.Manipulation;

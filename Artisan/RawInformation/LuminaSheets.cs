@@ -305,6 +305,25 @@ namespace Artisan.RawInformation
 
         public static bool MissionHasMaterialMiracle(this Recipe recipe) => recipe.MissionMaterialMiracle().Has;
 
+        private static int sheetFallbackNoticed;
+
+        // 宇宙查表退回預設值時在聊天欄提示，每支查表只提示一次（bit 區分）。會在背景執行緒呼叫 ⇒ 排到框架執行緒再印。
+        private static void NoticeSheetFallback(int bit, string what, string fallback, uint recipeId, Exception e)
+        {
+            if ((Interlocked.Or(ref sheetFallbackNoticed, bit) & bit) != 0)
+                return;
+            try
+            {
+                var reason = $"{e.GetType().Name}: {e.Message}";
+                _ = Svc.Framework.Run(() => Svc.Chat.PrintError(
+                    $"[Artisan] 讀不到宇宙任務資料表的「{what}」（配方 {recipeId}），已改當成{fallback}處理；之後其他配方也照這樣處理、不再提示。原因：{reason}。若遊戲剛改版，請等插件更新。"));
+            }
+            catch (Exception)
+            {
+                // 提示失敗不影響退回值；Error 已記在 log。
+            }
+        }
+
         private static readonly ConcurrentDictionary<uint, int> hardPlusItemsByRecipe = new();
 
         /// <summary>
@@ -329,6 +348,7 @@ namespace Artisan.RawInformation
             catch (Exception e)
             {
                 Svc.Log.Error($"Error in HardPlusScoredItems（配方 {recipe.RowId}，之後當成不是高難+、不再重查）: {e}");
+                NoticeSheetFallback(1, "高難+ 計分件數", "不是高難+ 任務", recipe.RowId, e);
                 return hardPlusItemsByRecipe[recipe.RowId] = 0;
             }
         }
@@ -380,6 +400,7 @@ namespace Artisan.RawInformation
             catch (Exception e)
             {
                 Svc.Log.Error($"Error in MissionChainOf（配方 {recipe.RowId}，之後當成不是連續製作任務、不再重查）: {e}");
+                NoticeSheetFallback(2, "連續製作任務", "不是連續製作任務", recipe.RowId, e);
                 return missionChainByRecipe[recipe.RowId] = default;
             }
         }
@@ -432,6 +453,7 @@ namespace Artisan.RawInformation
             catch (Exception e)
             {
                 Svc.Log.Error($"Error in MissionMaterialMiracle（配方 {recipe.RowId}，之後當成沒有奇蹟之材、不再重查）: {e}");
+                NoticeSheetFallback(4, "奇蹟之材次數", "沒有奇蹟之材", recipe.RowId, e);
                 return materialMiracleByRecipe[recipe.RowId] = (false, 0);
             }
         }

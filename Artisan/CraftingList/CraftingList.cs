@@ -415,10 +415,15 @@ namespace Artisan.CraftingLists
                 }
             }
 
+            var precraftWholeList = P.Config.PrecraftMissingIngredients && P.Config.PrecraftQuickSynthWholeList;
+            if (precraftWholeList && (preparing || !isCrafting) && ListPrecraft.ReplanAfterResume(selectedList, CurrentIndex))
+                return;
+
             if (!HasItemsForRecipe(CraftingListUI.CurrentProcessedItem) && (preparing || !isCrafting))
             {
-                if (P.Config.PrecraftMissingIngredients
-                    && ListPrecraft.TryInsert(selectedList, recipe, type == PreCrafting.CraftType.Quick, CurrentIndex))
+                if (precraftWholeList
+                        ? ListPrecraft.TryPlanAll(selectedList, CurrentIndex)
+                        : P.Config.PrecraftMissingIngredients && ListPrecraft.TryInsert(selectedList, recipe, type == PreCrafting.CraftType.Quick, CurrentIndex))
                     return;
 
                 DuoLog.Error($"Insufficient materials for {recipe.ItemResult.Value.Name}. Moving on.");

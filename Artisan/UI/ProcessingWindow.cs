@@ -161,6 +161,8 @@ namespace Artisan.UI
                 ImGuiEx.TextV("Crafting: ??".Loc(CraftingListUI.CurrentProcessedItem.NameOfRecipeOrThrow()));
                 if (ListPrecraft.ParentOf(CraftingListFunctions.CurrentIndex) is var precraftFor and not 0)
                     ImGuiEx.TextV("Making missing materials for: ??".Loc(precraftFor.NameOfRecipe()));
+                else if (ListPrecraft.IsWholeListEntry(CraftingListFunctions.CurrentIndex))
+                    ImGuiEx.TextV("Making missing materials for the rest of the list".Loc());
                 ImGuiEx.TextV("Current Item Progress: ?? / ??".Loc(CraftingListUI.CurrentProcessedItemCount, CraftingListUI.CurrentProcessedItemListCount));
                 ImGuiEx.TextV("Overall List Progress: ?? / ??".Loc(CraftingListFunctions.CurrentIndex + 1, CraftingListUI.selectedList.ExpandedList.Count));
 

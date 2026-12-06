@@ -1,8 +1,11 @@
+using Artisan.Autocraft;
 using Artisan.GameInterop;
 using Artisan.RawInformation;
 using Artisan.RawInformation.Character;
+using Artisan.UI;
 using ECommons.DalamudServices;
 using ECommons.ExcelServices;
+using ECommons.LanguageHelpers;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Misc;
@@ -35,18 +38,33 @@ namespace Artisan.CraftingLists
         private static readonly List<bool> regionQuick = new();
         private static readonly ListItemOptions QuickOptions = new() { NQOnly = true };
 
+        // 「整份清單一起規劃」：插入區間是為了清單剩下的全部項目，不屬於單一配方。
+        private static bool regionWholeList;
+        // 這一輪清單做過整份規劃、而且當時 Paused 的變動次數：之後暫停再開始（次數變了）就重算。
+        private static bool wholeListPlanned;
+        private static int plannedPausedChanges;
+        // 「不能簡易製作、改用一般製作」每個配方每輪清單只在聊天欄說一次。
+        private static readonly HashSet<uint> quickFallbackNoticed = new();
+
         internal static void Reset()
         {
             regionEnd = 0;
             regionParent = 0;
             rounds.Clear();
             regionQuick.Clear();
+            regionWholeList = false;
+            wholeListPlanned = false;
+            plannedPausedChanges = 0;
+            quickFallbackNoticed.Clear();
         }
 
         internal static bool IsPrecraftEntry(int index) => index < regionEnd;
 
-        /// <summary>目前這段插入區間是為了哪個配方（最外層）；不在插入區間時回 0。</summary>
-        internal static uint ParentOf(int index) => IsPrecraftEntry(index) ? regionParent : 0;
+        /// <summary>目前這段插入區間是為了哪個配方（最外層）；不在插入區間、或是整份清單一起規劃的區間時回 0。</summary>
+        internal static uint ParentOf(int index) => IsPrecraftEntry(index) && !regionWholeList ? regionParent : 0;
+
+        /// <summary>目前在「整份清單一起規劃」插入的素材區間裡。</summary>
+        internal static bool IsWholeListEntry(int index) => IsPrecraftEntry(index) && regionWholeList;
 
         /// <summary>清單項目自己的選項優先；插入、不在清單裡的配方回 null（＝一般製作）或簡易製作選項。</summary>
         internal static ListItemOptions? OptionsFor(NewCraftingList list, uint recipeId, int index)
@@ -159,11 +177,246 @@ namespace Artisan.CraftingLists
                 regionQuick.AddRange(flags);
                 regionEnd = index + entries.Count;
                 regionParent = parent.RowId;
+                regionWholeList = false;
             }
 
             var summary = string.Join("、", plan.Steps.Select(s => $"{s.RecipeId.NameOfRecipe()}×{s.Crafts}{(s.Quick ? "（簡易製作）" : "")}"));
             Svc.Log.Information($"[Artisan][先做素材] {parentName} 缺素材，先做：{summary}；補完可做 {plan.ParentCrafts}/{run} 份（第 {used + 1} 次）。");
             return true;
+        }
+
+        /// <summary>
+        /// 「缺的素材用簡易製作」開著時取代 <see cref="TryInsert"/>：看過清單從 <paramref name="index"/> 起剩下的全部項目，
+        /// 各項缺的中間素材合併成一份插在目前位置（還沒做的舊插入項目先拿掉）。
+        /// 回 true＝清單已改或已暫停，呼叫端本幀 return；回 false＝補不了，清單沒動，呼叫端照原本跳過。
+        /// </summary>
+        internal static bool TryPlanAll(NewCraftingList list, int index)
+        {
+            try
+            {
+                return TryPlanAllCore(list, index, resumed: false);
+            }
+            catch (Exception ex)
+            {
+                Svc.Log.Error(ex, "[Artisan][先做素材] 整份清單規劃素材時出錯，照原本跳過");
+                return false;
+            }
+        }
+
+        /// <summary>做過整份規劃後清單暫停又再開始：拿掉還沒做的插入項目、照現在的背包重算。回 true＝清單改了或又暫停了。</summary>
+        internal static bool ReplanAfterResume(NewCraftingList list, int index)
+        {
+            if (!wholeListPlanned || CraftingListFunctions.PausedChanges == plannedPausedChanges)
+                return false;
+            wholeListPlanned = false;
+            try
+            {
+                return TryPlanAllCore(list, index, resumed: true);
+            }
+            catch (Exception ex)
+            {
+                Svc.Log.Error(ex, "[Artisan][先做素材] 暫停後重算整份清單的素材時出錯，照現有清單繼續");
+                return false;
+            }
+        }
+
+        private static bool TryPlanAllCore(NewCraftingList list, int index, bool resumed)
+        {
+            var l = list.ExpandedList;
+            var sheet = LuminaSheets.RecipeSheet;
+            if (index < 0 || index >= l.Count || sheet == null)
+                return false;
+
+            var current = l[index];
+            var used = rounds.GetValueOrDefault(current);
+            if (!resumed && used >= MaxRoundsPerRecipe)
+            {
+                Svc.Log.Information($"[Artisan][先做素材] {current.NameOfRecipe()} 這一輪已經補過 {used} 次素材仍然不夠，照原本跳過。");
+                return false;
+            }
+
+            var stale = index < regionEnd ? regionEnd - index : 0;
+            var job = CharacterInfo.JobID;
+            var runs = new List<PrecraftListRun>();
+            var runIds = new List<uint>();
+            var excluded = new List<string>();
+            for (var i = index + stale; i < l.Count;)
+            {
+                var id = l[i];
+                var n = 1;
+                while (i + n < l.Count && l[i + n] == id)
+                    n++;
+                i += n;
+
+                if (!sheet.TryGetValue(id, out var r) || r.Number == 0)
+                    continue;
+                var blocked = WhyParentBlocked(r, job) ?? SecretBookMissing(r);
+                if (blocked != null)
+                {
+                    excluded.Add($"{id.NameOfRecipe()}（{blocked}）");
+                    continue;
+                }
+
+                var row = list.Recipes.FirstOrDefault(x => x.ID == id);
+                var quick = (row?.ListItemOptions?.NQOnly ?? false) && r.CanQuickSynth && P.ri.HasRecipeCrafted(id);
+                int? skipAt = list.SkipIfEnough ? SkipThreshold(list, r) : null;
+                runs.Add(new PrecraftListRun(ToModel(r, quick), n, !quick && WantsHqMaterials(r), skipAt));
+                runIds.Add(id);
+            }
+
+            var reasons = new Dictionary<uint, string>();
+            var normalWhy = new Dictionary<uint, PrecraftNormalWhy>();
+            var plan = PrecraftPlanner.PlanList(runs, Have, (item, nq, hq) => FindRecipe(list, item, nq, reasons, true, hq, normalWhy));
+            var trigger = resumed ? "清單暫停後再開始，重算" : $"{current.NameOfRecipe()} 缺素材";
+            var head = $"[Artisan][先做素材] 整份清單一起規劃（{trigger}；從第 {index + 1}/{l.Count} 件起看過 {runs.Count} 段）";
+            var coverage = DescribeCoverage(runs, runIds, plan, reasons, excluded);
+
+            if (plan.Steps.Count == 0)
+            {
+                var cyclic = plan.Cyclic ? "素材之間有循環、排不出順序；" : "";
+                if (!resumed)
+                {
+                    rounds[current] = used + 1;
+                    Svc.Log.Information($"{head}：{cyclic}沒有能先做的素材，{current.NameOfRecipe()} 照原本跳過。{coverage}");
+                    return false;
+                }
+                DropStale(l, index, stale);
+                Svc.Log.Information($"{head}：{cyclic}不用再先做素材（拿掉還沒做的 {stale} 件插入項目）。{coverage}");
+                return stale > 0;
+            }
+
+            var steps = string.Join("、", plan.Steps.Select(s => DescribeStep(s, normalWhy)));
+
+            // 一次補齊會先佔格子：預估放不下就整批不插、先停下（與「背包剩 N 格就暫停」同一條線：不吃保留的格數）。
+            var reserve = Math.Max(0, P.Config.ListPauseAtFreeSlots);
+            var est = ListInventorySlots.Compute(plan.Steps.Select(s => (s.RecipeId, s.Quick, s.Crafts)));
+            if (est.Known && est.Needed > est.Free - reserve)
+            {
+                Svc.Log.Information($"{head}：先做 {steps}；背包預估要 {est.Needed} 格、空 {est.Free} 格、保留 {reserve} 格，放不下，暫停清單（這批還沒插入）。{coverage}");
+                wholeListPlanned = true;
+                plannedPausedChanges = CraftingListFunctions.PausedChanges;
+                Endurance.NotifyForcedStop("先做素材要的背包格數不夠");
+                ProcessingWindow.PauseList();
+                Svc.Chat.PrintError("[Artisan] " + "Making the missing materials for the rest of the list needs about ?? bag slot(s), but only ?? are free (?? kept free by your pause setting), so the crafting list has been paused before starting them. Make room in your bag, then press Resume to plan again.".Loc(est.Needed, est.Free, reserve));
+                return true;
+            }
+
+            DropStale(l, index, stale);
+            var entries = new List<uint>();
+            var flags = new List<bool>();
+            foreach (var step in plan.Steps)
+            {
+                entries.AddRange(Enumerable.Repeat(step.RecipeId, step.Crafts));
+                var quick = step.Quick && !list.Recipes.Any(x => x.ID == step.RecipeId);
+                flags.AddRange(Enumerable.Repeat(quick, step.Crafts));
+            }
+            l.InsertRange(index, entries);
+            regionQuick.Clear();
+            regionQuick.AddRange(flags);
+            regionEnd = index + entries.Count;
+            regionParent = 0;
+            regionWholeList = true;
+            wholeListPlanned = true;
+            plannedPausedChanges = CraftingListFunctions.PausedChanges;
+            if (!resumed)
+                rounds[current] = used + 1;
+
+            foreach (var step in plan.Steps)
+            {
+                if (step.Quick || normalWhy.GetValueOrDefault(step.RecipeId) != PrecraftNormalWhy.NotQuickable || !quickFallbackNoticed.Add(step.RecipeId))
+                    continue;
+                var why = sheet.TryGetValue(step.RecipeId, out var r) && !r.CanQuickSynth
+                    ? "this recipe can't be made with Quick Synthesis".Loc()
+                    : "you haven't crafted it yet, and the game only allows Quick Synthesis for recipes you have crafted before".Loc();
+                Svc.Chat.Print("[Artisan] " + "Missing material ?? can't use Quick Synthesis (??), so it will be crafted normally.".Loc(step.RecipeId.NameOfRecipe(), why));
+            }
+
+            var bag = est.Known ? $"背包預估要 {est.Needed} 格、空 {est.Free} 格" : "背包讀不到、沒預估格數";
+            Svc.Log.Information($"{head}：先做 {steps}（共 {entries.Count} 件）；{bag}。{coverage}");
+            return true;
+        }
+
+        // 拿掉 [index, index+count) 這些還沒做的舊插入項目；之前已做完的不動。
+        private static void DropStale(List<uint> l, int index, int count)
+        {
+            if (count <= 0)
+                return;
+            l.RemoveRange(index, count);
+            var keep = Math.Max(0, regionQuick.Count - count);
+            regionQuick.RemoveRange(keep, regionQuick.Count - keep);
+            regionEnd = index;
+        }
+
+        /// <summary>簡易製作只出 NQ：收藏品、有必要品質、專家配方的素材照舊一般製作。</summary>
+        private static bool WantsHqMaterials(Recipe r)
+            => r.IsExpert || r.RequiredQuality > 0 || (r.ItemResult.ValueNullable?.AlwaysCollectable ?? false);
+
+        private static unsafe string? SecretBookMissing(Recipe r)
+        {
+            if (r.SecretRecipeBook.RowId == 0)
+                return null;
+            var ps = PlayerState.Instance();
+            return ps == null || !ps->IsSecretRecipeBookUnlocked(r.SecretRecipeBook.RowId) ? "還沒讀過需要的秘笈" : null;
+        }
+
+        // 與清單「已經夠了就跳過」的門檻同一種算法。
+        private static int SkipThreshold(NewCraftingList list, Recipe r)
+        {
+            var product = r.ItemResult.RowId;
+            var mats = CraftingListFunctions.Materials;
+            if (mats != null && !list.SkipLiteral && mats.TryGetValue(product, out var m))
+                return m;
+            var sheet = LuminaSheets.RecipeSheet!;
+            return list.ExpandedList.Count(x => sheet.TryGetValue(x, out var y) && y.ItemResult.RowId == product) * r.AmountResult;
+        }
+
+        private static string DescribeStep(PrecraftListStep s, Dictionary<uint, PrecraftNormalWhy> normalWhy)
+        {
+            var name = $"{s.RecipeId.NameOfRecipe()}×{s.Crafts}";
+            if (s.Quick)
+            {
+                var batches = PrecraftPlanner.QuickSynthBatches(s.Crafts);
+                return batches.Count > 1 ? $"{name}（簡易製作，分 {batches.Count} 次：{string.Join("＋", batches)}）" : $"{name}（簡易製作）";
+            }
+            var why = normalWhy.GetValueOrDefault(s.RecipeId) switch
+            {
+                PrecraftNormalWhy.WantsHq => "給要高品質素材的項目",
+                PrecraftNormalWhy.ListRow => "清單裡這個配方設定成一般製作",
+                PrecraftNormalWhy.NotQuickable => "不能簡易製作或還沒做過",
+                _ => "",
+            };
+            return why.Length > 0 ? $"{name}（一般製作：{why}）" : $"{name}（一般製作）";
+        }
+
+        private static string DescribeCoverage(List<PrecraftListRun> runs, List<uint> runIds, PrecraftListPlan plan,
+            Dictionary<uint, string> reasons, List<string> excluded)
+        {
+            var parts = new List<string>();
+            var shortRuns = new List<string>();
+            var skipped = new List<string>();
+            var hq = new List<string>();
+            for (var i = 0; i < runs.Count; i++)
+            {
+                var name = runIds[i].NameOfRecipe();
+                if (runs[i].WantsHq)
+                    hq.Add(name);
+                if (plan.RunSkipped[i])
+                    skipped.Add(name);
+                else if (plan.RunCrafts[i] < runs[i].Crafts)
+                {
+                    var b = plan.RunBlocking[i];
+                    var why = b == 0 ? "" : $"，缺 {b.NameOfItem()}：{reasons.GetValueOrDefault(b, "背包裡的不夠，也沒有自己能做的配方")}";
+                    shortRuns.Add($"{name} {plan.RunCrafts[i]}/{runs[i].Crafts}{why}");
+                }
+            }
+            parts.Add(shortRuns.Count == 0 ? "各段都補得齊" : $"補不齊：{string.Join("；", shortRuns)}");
+            if (skipped.Count > 0)
+                parts.Add($"已經夠了會跳過：{string.Join("、", skipped)}");
+            if (hq.Count > 0)
+                parts.Add($"要高品質素材（缺的照舊一般製作）：{string.Join("、", hq)}");
+            if (excluded.Count > 0)
+                parts.Add($"做不了、不規劃：{string.Join("、", excluded)}");
+            return string.Join("；", parts) + "。";
         }
 
         private static PrecraftRecipe ToModel(Recipe r, bool quick)
@@ -181,7 +434,9 @@ namespace Artisan.CraftingLists
             return (inv->GetInventoryItemCount(itemId), inv->GetInventoryItemCount(itemId, true));
         }
 
-        private static PrecraftRecipe? FindRecipe(NewCraftingList list, uint itemId, bool nqOnly, Dictionary<uint, string> reasons)
+        /// <param name="normalWhy">整份規劃用：選了一般製作的配方 → 原因。</param>
+        private static PrecraftRecipe? FindRecipe(NewCraftingList list, uint itemId, bool nqOnly, Dictionary<uint, string> reasons,
+            bool quickOption = false, bool wantsHq = false, Dictionary<uint, PrecraftNormalWhy>? normalWhy = null)
         {
             var candidates = RecipesFor(itemId);
             if (candidates.Count == 0)
@@ -206,19 +461,18 @@ namespace Artisan.CraftingLists
 
                 var inList = list.Recipes.FirstOrDefault(x => x.ID == r.RowId);
                 var canQuick = r.CanQuickSynth && P.ri.HasRecipeCrafted(r.RowId);
-                bool quick;
-                if (inList != null)
-                    quick = (inList.ListItemOptions?.NQOnly ?? false) && canQuick;
-                else
-                    quick = nqOnly && canQuick;
+                bool? rowNqOnly = inList != null ? inList.ListItemOptions?.NQOnly ?? false : null;
+                var mode = PrecraftPlanner.ChooseMode(canQuick, rowNqOnly, nqOnly, wantsHq, quickOption, out var normal);
 
-                if (nqOnly && !quick)
+                if (mode == PrecraftMode.Impossible)
                 {
                     lastReason = inList != null ? "清單裡這個配方設定成一般製作，做出來不保證是 NQ，簡易製作用不了" : "這個配方還不能簡易製作，做出來不保證是 NQ";
                     continue;
                 }
 
-                return ToModel(r, quick);
+                if (mode == PrecraftMode.Normal && normalWhy != null)
+                    normalWhy[r.RowId] = normal;
+                return ToModel(r, mode == PrecraftMode.Quick);
             }
 
             reasons[itemId] = lastReason ?? "沒有能用的配方";

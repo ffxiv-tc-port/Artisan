@@ -23,10 +23,369 @@ namespace Artisan.CraftingLists
         public int ParentCrafts { get; set; }
     }
 
+    /// <summary>整份清單規劃的一段：清單裡同一個配方、同一種做法連續的項目。</summary>
+    /// <param name="WantsHq">這段要高品質素材：它往下缺的中間素材一律照舊一般製作，也不拿別段簡易製作多出來的。</param>
+    /// <param name="SkipAtOrAbove">清單開了「已經夠了就跳過」時，成品持有量到這個數就整段跳過；null＝不跳。</param>
+    internal sealed record PrecraftListRun(PrecraftRecipe Recipe, int Crafts, bool WantsHq, int? SkipAtOrAbove = null);
+
+    /// <summary><see cref="Depth"/>＝這個素材在需求樹裡出現過的最深層（清單項目的直接素材＝1）。</summary>
+    internal readonly record struct PrecraftListStep(uint RecipeId, uint ResultItemId, int Crafts, bool Quick, int Depth);
+
+    internal sealed class PrecraftListPlan
+    {
+        /// <summary>每個（配方, 做法）一步、數量是整份清單的總缺量；相依的在前，其餘深層的先做。</summary>
+        public List<PrecraftListStep> Steps { get; } = new();
+
+        /// <summary>以下三個與輸入的段一一對應：補完後能做的份數、做不滿時卡住的素材（0＝不明）、是不是被「已經夠了就跳過」跳掉。</summary>
+        public List<int> RunCrafts { get; } = new();
+        public List<uint> RunBlocking { get; } = new();
+        public List<bool> RunSkipped { get; } = new();
+
+        /// <summary>素材之間有環、排不出順序：<see cref="Steps"/> 為空。</summary>
+        public bool Cyclic { get; set; }
+    }
+
+    internal enum PrecraftMode { Quick, Normal, Impossible }
+
+    /// <summary>中間素材用一般製作的原因（<see cref="PrecraftMode.Quick"/> 時是 None）。</summary>
+    internal enum PrecraftNormalWhy { None, OptionOff, ListRow, WantsHq, NotQuickable }
+
     internal static class PrecraftPlanner
     {
         /// <summary>往下補的層數上限（父配方的直接素材＝第 1 層）。遊戲裡的中間素材鏈實際上不超過 4 層。</summary>
         public const int MaxDepth = 5;
+
+        /// <summary>遊戲一次簡易製作最多做幾件。</summary>
+        public const int QuickSynthMax = 99;
+
+        /// <summary>做 <paramref name="crafts"/> 件要開幾次簡易製作、每次幾件（次數最少：前面每次都是上限）。</summary>
+        public static List<int> QuickSynthBatches(int crafts)
+        {
+            var batches = new List<int>();
+            for (var left = crafts; left > 0; left -= QuickSynthMax)
+                batches.Add(Math.Min(left, QuickSynthMax));
+            return batches;
+        }
+
+        /// <summary>
+        /// 一個中間素材配方要用哪種做法。<paramref name="listRowNqOnly"/>＝清單裡有這個配方時那一列的「簡易製作」選項（null＝不在清單裡）。
+        /// 清單列的選項永遠優先；<paramref name="quickOption"/> 關著時與改前完全相同（只有「上層只收 NQ」才用簡易製作）。
+        /// </summary>
+        public static PrecraftMode ChooseMode(bool canQuick, bool? listRowNqOnly, bool nqOnly, bool wantsHq, bool quickOption, out PrecraftNormalWhy why)
+        {
+            bool quick;
+            if (listRowNqOnly is bool row)
+            {
+                quick = row && canQuick;
+                why = quick ? PrecraftNormalWhy.None : row ? PrecraftNormalWhy.NotQuickable : PrecraftNormalWhy.ListRow;
+            }
+            else if (!quickOption)
+            {
+                quick = nqOnly && canQuick;
+                why = quick ? PrecraftNormalWhy.None : PrecraftNormalWhy.OptionOff;
+            }
+            else
+            {
+                quick = canQuick && (nqOnly || !wantsHq);
+                why = quick ? PrecraftNormalWhy.None : !canQuick ? PrecraftNormalWhy.NotQuickable : PrecraftNormalWhy.WantsHq;
+            }
+
+            if (nqOnly && !quick)
+                return PrecraftMode.Impossible;
+            return quick ? PrecraftMode.Quick : PrecraftMode.Normal;
+        }
+
+        /// <summary>
+        /// 照清單順序模擬剩下的每一段（消耗素材、產出成品給後面的段用），把各段缺的中間素材合併成一份計畫。
+        /// 每段各自盡量做到最多份（份數單調、二分），做不滿的段只補到做得到的份數，不影響後面的段。
+        /// </summary>
+        /// <param name="recipeFor">(道具, 是否必須 NQ, 上層要不要高品質) → 拿來做它的配方；做不了回 null。</param>
+        public static PrecraftListPlan PlanList(IReadOnlyList<PrecraftListRun> runs,
+            Func<uint, (int Nq, int Hq)> have, Func<uint, bool, bool, PrecraftRecipe?> recipeFor)
+        {
+            var haveCache = new Dictionary<uint, (int Nq, int Hq)>();
+            (int Nq, int Hq) Have(uint id)
+            {
+                if (!haveCache.TryGetValue(id, out var v))
+                    haveCache[id] = v = have(id);
+                return v;
+            }
+
+            var recipeCache = new Dictionary<(uint, bool, bool), PrecraftRecipe?>();
+            PrecraftRecipe? RecipeFor(uint id, bool nq, bool hq)
+            {
+                if (!recipeCache.TryGetValue((id, nq, hq), out var r))
+                    recipeCache[(id, nq, hq)] = r = recipeFor(id, nq, hq);
+                return r;
+            }
+
+            var result = new PrecraftListPlan();
+            var state = new ListState(Have, RecipeFor);
+            foreach (var run in runs)
+            {
+                var product = run.Recipe.ResultItemId;
+                if (run.Crafts < 1)
+                {
+                    result.RunCrafts.Add(0);
+                    result.RunBlocking.Add(0);
+                    result.RunSkipped.Add(false);
+                    continue;
+                }
+                if (run.SkipAtOrAbove is int threshold && state.Total(product) >= threshold)
+                {
+                    result.RunCrafts.Add(0);
+                    result.RunBlocking.Add(0);
+                    result.RunSkipped.Add(true);
+                    continue;
+                }
+
+                var best = 0;
+                uint blocking = 0;
+                var full = state.Clone();
+                if (TryRun(full, run, run.Crafts))
+                {
+                    best = run.Crafts;
+                    state = full;
+                }
+                else
+                {
+                    blocking = full.Blocking;
+                    ListState? bestState = null;
+                    int lo = 1, hi = run.Crafts - 1;
+                    while (lo <= hi)
+                    {
+                        var mid = lo + (hi - lo) / 2;
+                        var trial = state.Clone();
+                        if (TryRun(trial, run, mid))
+                        {
+                            best = mid;
+                            bestState = trial;
+                            lo = mid + 1;
+                        }
+                        else
+                        {
+                            blocking = trial.Blocking;
+                            hi = mid - 1;
+                        }
+                    }
+                    if (bestState != null)
+                        state = bestState;
+                }
+
+                // 清單列做出來的照使用者的選擇算：簡易製作的算一般 NQ（要高品質的段也可以拿），一般製作的品質不確定。
+                if (best > 0)
+                    state.Produce(product, checked(best * Math.Max(1, run.Recipe.AmountResult)), run.Recipe.Quick ? ListState.Pool.Nq : ListState.Pool.Hq);
+                result.RunCrafts.Add(best);
+                result.RunBlocking.Add(best == run.Crafts ? 0 : blocking);
+                result.RunSkipped.Add(false);
+            }
+
+            var ordered = state.Order();
+            if (ordered == null)
+                result.Cyclic = true;
+            else
+                result.Steps.AddRange(ordered);
+            return result;
+        }
+
+        private static bool TryRun(ListState state, PrecraftListRun run, int crafts)
+        {
+            var path = new HashSet<uint> { run.Recipe.ResultItemId };
+            foreach (var ing in run.Recipe.Ingredients)
+            {
+                if (ing.Amount <= 0 || ing.ItemId == 0)
+                    continue;
+                if (!state.Need(ing.ItemId, checked(ing.Amount * crafts), run.Recipe.Quick, run.WantsHq, 1, path))
+                    return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// 整份清單模擬的虛擬背包與累計的製作數。持有量分三池：背包與清單列產出的 NQ、本計畫簡易製作做出來的 NQ、
+        /// 品質不確定（背包 HQ＋一般製作產出）。要高品質的需求不拿「本計畫簡易製作」那池，其餘需求先拿那池。
+        /// </summary>
+        private sealed class ListState
+        {
+            internal enum Pool { Nq, QuickNq, Hq }
+
+            private readonly Func<uint, (int Nq, int Hq)> have;
+            private readonly Func<uint, bool, bool, PrecraftRecipe?> recipeFor;
+            private readonly Dictionary<uint, (int Nq, int QuickNq, int Hq)> avail;
+            private readonly Dictionary<(uint, bool), PrecraftRecipe> recipes;
+            private readonly Dictionary<(uint, bool), int> crafts;
+            private readonly Dictionary<(uint, bool), int> depths;
+            private readonly List<(uint, bool)> firstSeen;
+            public uint Blocking;
+
+            public ListState(Func<uint, (int Nq, int Hq)> have, Func<uint, bool, bool, PrecraftRecipe?> recipeFor)
+                : this(have, recipeFor, new(), new(), new(), new(), new()) { }
+
+            private ListState(Func<uint, (int Nq, int Hq)> have, Func<uint, bool, bool, PrecraftRecipe?> recipeFor,
+                Dictionary<uint, (int Nq, int QuickNq, int Hq)> avail, Dictionary<(uint, bool), PrecraftRecipe> recipes,
+                Dictionary<(uint, bool), int> crafts, Dictionary<(uint, bool), int> depths, List<(uint, bool)> firstSeen)
+            {
+                this.have = have;
+                this.recipeFor = recipeFor;
+                this.avail = avail;
+                this.recipes = recipes;
+                this.crafts = crafts;
+                this.depths = depths;
+                this.firstSeen = firstSeen;
+            }
+
+            public ListState Clone() => new(have, recipeFor, new(avail), new(recipes), new(crafts), new(depths), new(firstSeen));
+
+            private (int Nq, int QuickNq, int Hq) Avail(uint id)
+            {
+                if (!avail.TryGetValue(id, out var v))
+                {
+                    var (nq, hq) = have(id);
+                    avail[id] = v = (nq, 0, hq);
+                }
+                return v;
+            }
+
+            public int Total(uint id)
+            {
+                var (nq, quickNq, hq) = Avail(id);
+                return nq + quickNq + hq;
+            }
+
+            public void Produce(uint id, int qty, Pool pool)
+            {
+                var (nq, quickNq, hq) = Avail(id);
+                avail[id] = pool switch
+                {
+                    Pool.Nq => (nq + qty, quickNq, hq),
+                    Pool.QuickNq => (nq, quickNq + qty, hq),
+                    _ => (nq, quickNq, hq + qty),
+                };
+            }
+
+            public bool Need(uint item, int qty, bool nqOnly, bool wantsHq, int depth, HashSet<uint> path)
+            {
+                var (nq, quickNq, hq) = Avail(item);
+                var missing = qty;
+                if (!wantsHq)
+                {
+                    var take = Math.Min(quickNq, missing);
+                    quickNq -= take;
+                    missing -= take;
+                }
+                var fromNq = Math.Min(nq, missing);
+                nq -= fromNq;
+                missing -= fromNq;
+                if (!nqOnly)
+                {
+                    var fromHq = Math.Min(hq, missing);
+                    hq -= fromHq;
+                    missing -= fromHq;
+                }
+                avail[item] = (nq, quickNq, hq);
+                if (missing == 0)
+                    return true;
+
+                if (depth > MaxDepth || path.Contains(item))
+                {
+                    Blocking = item;
+                    return false;
+                }
+
+                var r = recipeFor(item, nqOnly, wantsHq);
+                if (r == null || r.AmountResult <= 0 || (nqOnly && !r.Quick))
+                {
+                    Blocking = item;
+                    return false;
+                }
+
+                var key = (r.RecipeId, r.Quick);
+                recipes[key] = r;
+                var times = (missing + r.AmountResult - 1) / r.AmountResult;
+                path.Add(item);
+                foreach (var ing in r.Ingredients)
+                {
+                    if (ing.Amount <= 0 || ing.ItemId == 0)
+                        continue;
+                    if (!Need(ing.ItemId, checked(ing.Amount * times), r.Quick, wantsHq, depth + 1, path))
+                    {
+                        path.Remove(item);
+                        return false;
+                    }
+                }
+                path.Remove(item);
+
+                var extra = times * r.AmountResult - missing;
+                if (extra > 0)
+                    Produce(item, extra, r.Quick ? Pool.QuickNq : Pool.Hq);
+
+                if (!crafts.ContainsKey(key))
+                {
+                    crafts[key] = 0;
+                    firstSeen.Add(key);
+                }
+                crafts[key] += times;
+                depths[key] = Math.Max(depths.GetValueOrDefault(key), depth);
+                return true;
+            }
+
+            /// <summary>拓樸排序；可以做的裡面先挑最深層的，同深度照第一次出現的順序。有環回 null。</summary>
+            public List<PrecraftListStep>? Order()
+            {
+                var producers = new Dictionary<uint, List<(uint, bool)>>();
+                foreach (var key in firstSeen)
+                {
+                    var res = recipes[key].ResultItemId;
+                    if (!producers.TryGetValue(res, out var l))
+                        producers[res] = l = new();
+                    l.Add(key);
+                }
+
+                var indeg = firstSeen.ToDictionary(x => x, _ => 0);
+                var edges = firstSeen.ToDictionary(x => x, _ => new List<(uint, bool)>());
+                foreach (var key in firstSeen)
+                {
+                    foreach (var ing in recipes[key].Ingredients.Select(x => x.ItemId).Distinct())
+                    {
+                        if (!producers.TryGetValue(ing, out var ps))
+                            continue;
+                        foreach (var p in ps)
+                        {
+                            if (p == key)
+                                continue;
+                            edges[p].Add(key);
+                            indeg[key]++;
+                        }
+                    }
+                }
+
+                var result = new List<PrecraftListStep>();
+                var done = new HashSet<(uint, bool)>();
+                while (result.Count < firstSeen.Count)
+                {
+                    (uint, bool)? next = null;
+                    var nextDepth = -1;
+                    foreach (var key in firstSeen)
+                    {
+                        if (done.Contains(key) || indeg[key] != 0)
+                            continue;
+                        if (depths[key] > nextDepth)
+                        {
+                            next = key;
+                            nextDepth = depths[key];
+                        }
+                    }
+                    if (next is not { } pick)
+                        return null;
+                    done.Add(pick);
+                    var r = recipes[pick];
+                    result.Add(new PrecraftListStep(r.RecipeId, r.ResultItemId, crafts[pick], r.Quick, depths[pick]));
+                    foreach (var e in edges[pick])
+                        indeg[e]--;
+                }
+                return result;
+            }
+        }
 
         /// <param name="have">道具 → (NQ, HQ) 持有量。</param>
         /// <param name="recipeFor">(道具, 是否必須是 NQ) → 拿來做它的配方；做不了回 null。</param>

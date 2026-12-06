@@ -175,6 +175,12 @@ namespace Artisan
         /// <remarks>Load 走 JObject.ToObject：舊設定檔沒有這個鍵時保留這裡的初始值（開）。</remarks>
         public bool PrecraftMissingIngredients = true;
 
+        /// <summary>
+        /// 「先做缺的素材」改成第一次缺料時看過整份清單剩下的項目、一次補足總缺量，能簡易製作的素材用簡易製作；
+        /// 要高品質素材的項目（收藏品、必要品質、專家）往下的素材照舊一般製作。關＝照舊逐項補；缺鍵＝關。
+        /// </summary>
+        public bool PrecraftQuickSynthWholeList = false;
+
         /// <summary>清單編輯器與執行中清單視窗顯示「背包約差 K 格」，開始時記一行預估；只顯示，不改流程。</summary>
         public bool ShowListInventoryEstimate = true;
 

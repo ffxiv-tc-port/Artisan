@@ -969,6 +969,14 @@ namespace Artisan.UI
                     P.Config.Save();
                 ImGuiComponents.HelpMarker("When a list item would be skipped for missing materials, Artisan first crafts the missing intermediate materials it can make from what is in your bag (going down up to 5 levels), just enough for the remaining crafts of that item, then continues with it. Those crafts use the same settings as any other list item. Only recipes your crafters have the level, gearset and master recipe book for are used, and nothing is ever bought or taken from retainers. Turn this off to skip such items as before.".Loc());
 
+                using (ImRaii.PushIndent())
+                using (ImRaii.Disabled(!P.Config.PrecraftMissingIngredients))
+                {
+                    if (ImGui.Checkbox("Use Quick Synthesis for them, after looking over the whole list first".Loc(), ref P.Config.PrecraftQuickSynthWholeList))
+                        P.Config.Save();
+                }
+                ImGuiComponents.HelpMarker("The first time a list item is short of materials, Artisan looks over every item still left in the list, adds up how many of each intermediate material they need in total (including materials of materials, minus what is already in your bag), and makes each one in a single go, deepest first, instead of topping up one item at a time. Materials that allow it are made with Quick Synthesis (more than 99 is split into as few runs as possible); ones that don't are crafted normally and chat says which and why. Quick Synthesis only gives normal quality, so materials for collectables, recipes with a required quality, and expert recipes are still crafted normally. A list row's own setting always wins for that recipe. If the batch is not expected to fit in your bag, the list pauses before starting it. Pausing and resuming the list plans again from your current bag. Off: top up one item at a time as before.".Loc());
+
                 if (ImGui.Checkbox("Show how many bag slots a crafting list needs".Loc(), ref P.Config.ShowListInventoryEstimate))
                     P.Config.Save();
                 ImGuiComponents.HelpMarker("The list editor and the running list window show \"Bag about N slot(s) short\" when the finished products still to be made will not fit in your bag; hover it for the 3 products that take the most slots. \"?\" means your bag can't be read right now. The estimate counts one slot per non-stacking product and one per stacking product you don't already have, and does not subtract slots freed as intermediate materials get used up, so it is an upper bound. Display only: nothing about the list changes.".Loc());

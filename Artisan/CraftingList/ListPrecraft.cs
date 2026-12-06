@@ -45,6 +45,8 @@ namespace Artisan.CraftingLists
         private static int plannedPausedChanges;
         // 「不能簡易製作、改用一般製作」每個配方每輪清單只在聊天欄說一次。
         private static readonly HashSet<uint> quickFallbackNoticed = new();
+        // 先做素材的背包不夠：提示音／TataruPraise 每次不夠只響一次，下一次順利插入才重新算。
+        private static bool slotNoticeSent;
 
         internal static void Reset()
         {
@@ -56,6 +58,7 @@ namespace Artisan.CraftingLists
             wholeListPlanned = false;
             plannedPausedChanges = 0;
             quickFallbackNoticed.Clear();
+            slotNoticeSent = false;
         }
 
         internal static bool IsPrecraftEntry(int index) => index < regionEnd;
@@ -287,19 +290,30 @@ namespace Artisan.CraftingLists
 
             var steps = string.Join("、", plan.Steps.Select(s => DescribeStep(s, normalWhy)));
 
-            // 一次補齊會先佔格子：預估放不下就整批不插、先停下（與「背包剩 N 格就暫停」同一條線：不吃保留的格數）。
+            // 一次補齊會先佔格子：素材整批＋接著那段成品放不下就整批不插、先停下（與「背包剩 N 格就暫停」同一條線：不吃保留的格數）。
             var reserve = Math.Max(0, P.Config.ListPauseAtFreeSlots);
-            var est = ListInventorySlots.Compute(plan.Steps.Select(s => (s.RecipeId, s.Quick, s.Crafts)));
-            if (est.Known && est.Needed > est.Free - reserve)
+            var next = PrecraftPlanner.NextCraftedRun(plan);
+            var nextCrafts = next < 0 ? Array.Empty<(uint, bool, int)>() : new[] { (runIds[next], runs[next].Recipe.Quick, plan.RunCrafts[next]) };
+            var est = ListInventorySlots.ComputePrecraft(plan.Steps.Select(s => (s.RecipeId, s.Quick, s.Crafts)), nextCrafts);
+            var nextName = next < 0 ? "" : $"（{runIds[next].NameOfRecipe()}×{plan.RunCrafts[next]}）";
+            var bag = est.Known
+                ? $"背包：素材要 {est.Materials} 格、接著的成品{nextName}要 {est.Products} 格、空 {est.Free} 格、保留 {reserve} 格"
+                : "背包讀不到、沒預估格數";
+            var shortBy = est.Known ? InventorySlotRules.PrecraftShortBy(est.Materials, est.Products, est.Free, reserve) : 0;
+            if (shortBy > 0)
             {
-                Svc.Log.Information($"{head}：先做 {steps}；背包預估要 {est.Needed} 格、空 {est.Free} 格、保留 {reserve} 格，放不下，暫停清單（這批還沒插入）。{coverage}");
+                Svc.Log.Information($"{head}：先做 {steps}；{bag}，差 {shortBy} 格，暫停清單（這批還沒插入）。{coverage}");
                 wholeListPlanned = true;
                 plannedPausedChanges = CraftingListFunctions.PausedChanges;
-                Endurance.NotifyForcedStop("先做素材要的背包格數不夠");
+                // 同一次不夠只響聲／請塔塔露一次（AutoRetainer 收完僱員恢復清單後會馬上再停）；聊天每次停都說。
+                if (!slotNoticeSent)
+                    Endurance.NotifyForcedStop("先做素材要的背包格數不夠");
+                slotNoticeSent = true;
                 ProcessingWindow.PauseList();
-                Svc.Chat.PrintError("[Artisan] " + "Making the missing materials for the rest of the list needs about ?? bag slot(s), but only ?? are free (?? kept free by your pause setting), so the crafting list has been paused before starting them. Make room in your bag, then press Resume to plan again.".Loc(est.Needed, est.Free, reserve));
+                Svc.Chat.PrintError("[Artisan] " + "Your bag has only ?? free slot(s): the missing materials need ?? and the products right after them need ?? (?? kept free by your pause setting), so the crafting list has been paused before making the materials. Free up ?? more slot(s), then press Resume to plan again.".Loc(est.Free, est.Materials, est.Products, reserve, shortBy));
                 return true;
             }
+            slotNoticeSent = false;
 
             DropStale(l, index, stale);
             var entries = new List<uint>();
@@ -331,7 +345,6 @@ namespace Artisan.CraftingLists
                 Svc.Chat.Print("[Artisan] " + "Missing material ?? can't use Quick Synthesis (??), so it will be crafted normally.".Loc(step.RecipeId.NameOfRecipe(), why));
             }
 
-            var bag = est.Known ? $"背包預估要 {est.Needed} 格、空 {est.Free} 格" : "背包讀不到、沒預估格數";
             Svc.Log.Information($"{head}：先做 {steps}（共 {entries.Count} 件）；{bag}。{coverage}");
             return true;
         }

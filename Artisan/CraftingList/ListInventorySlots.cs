@@ -95,6 +95,69 @@ internal static class ListInventorySlots
         return est;
     }
 
+    internal readonly record struct PrecraftEstimate(bool Known, int Materials, int Products, int Free);
+
+    /// <summary>
+    /// 先做素材整批（<paramref name="materials"/>）與做完素材後接著那段成品（<paramref name="products"/>）各要新佔幾格，
+    /// 規則見 <see cref="InventorySlotRules.PrecraftSlots"/>。讀不到背包＝Known false。
+    /// </summary>
+    internal static PrecraftEstimate ComputePrecraft(IEnumerable<(uint RecipeId, bool Quick, int Crafts)> materials,
+        IEnumerable<(uint RecipeId, bool Quick, int Crafts)> products)
+    {
+        if (!CharacterOther.TryGetInventoryFreeSlotCount(out var free)
+            || !TryDemands(materials, out var m) || !TryDemands(products, out var p))
+            return default;
+        var (ms, ps) = InventorySlotRules.PrecraftSlots(m, p);
+        return new PrecraftEstimate(true, ms, ps, free);
+    }
+
+    // 與 Compute 同一種數法，只是交出每種道具的需求而不直接算格數。
+    private static bool TryDemands(IEnumerable<(uint RecipeId, bool Quick, int Crafts)> crafts, out List<InventorySlotRules.Demand> result)
+    {
+        result = new();
+        var recipes = LuminaSheets.RecipeSheet;
+        var items = LuminaSheets.ItemSheet;
+        if (recipes == null || items == null)
+            return false;
+
+        var demand = new Dictionary<(uint Item, Quality Q), int>();
+        foreach (var (recipeId, quick, n) in crafts)
+        {
+            if (n <= 0 || !recipes.TryGetValue(recipeId, out var r) || r.Number == 0)
+                continue;
+            var itemId = r.ItemResult.RowId;
+            if (itemId == 0 || InventorySlotRules.SkipsBag(itemId) || !items.TryGetValue(itemId, out var item))
+                continue;
+            var key = (itemId, InventorySlotRules.ExpectedQuality(quick, item.CanBeHq, r.CanHq));
+            demand[key] = demand.GetValueOrDefault(key) + n * Math.Max(1, (int)r.AmountResult);
+        }
+
+        foreach (var ((itemId, q), amount) in demand)
+        {
+            var item = items[itemId];
+            var stackSize = (int)item.StackSize;
+            var stackable = InventorySlotRules.IsStackable(stackSize, item.AlwaysCollectable);
+            var room = 0;
+            if (stackable)
+            {
+                if (q != Quality.Hq)
+                {
+                    if (!CharacterOther.TryGetStackRoom(itemId, false, stackSize, out var t, out _))
+                        return false;
+                    room += t;
+                }
+                if (q != Quality.Nq)
+                {
+                    if (!CharacterOther.TryGetStackRoom(itemId, true, stackSize, out var t, out _))
+                        return false;
+                    room += t;
+                }
+            }
+            result.Add(new InventorySlotRules.Demand(itemId, q, amount, stackable, stackSize, room));
+        }
+        return true;
+    }
+
     private static bool IsQuick(uint recipeId, bool nqOnly)
         => nqOnly
            && LuminaSheets.RecipeSheet?.TryGetValue(recipeId, out var r) == true

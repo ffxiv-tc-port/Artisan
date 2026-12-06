@@ -188,6 +188,17 @@ namespace Artisan.CraftingLists
             return result;
         }
 
+        /// <summary>做完先做的素材之後清單接著做的那一段：第一段補完能做至少一份的（跳過的、做不了的段不算）；沒有回 -1。</summary>
+        public static int NextCraftedRun(PrecraftListPlan plan)
+        {
+            for (var i = 0; i < plan.RunCrafts.Count; i++)
+            {
+                if (plan.RunCrafts[i] > 0)
+                    return i;
+            }
+            return -1;
+        }
+
         private static bool TryRun(ListState state, PrecraftListRun run, int crafts)
         {
             var path = new HashSet<uint> { run.Recipe.ResultItemId };

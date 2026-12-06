@@ -47,7 +47,7 @@ public unsafe class Artisan : IDalamudPlugin
     {
         ECommonsMain.Init(pluginInterface, this, Module.All);
         ECommons.LanguageHelpers.Localization.Init("ChineseTraditional");
-        PunishLibMain.Init(pluginInterface, "Artisan", new AboutPlugin() { Sponsor = "https://ko-fi.com/taurenkey", IconPath = LocalIconPath(pluginInterface) });
+        PunishLibMain.Init(pluginInterface, "Artisan", new AboutPlugin() { IconPath = LocalIconPath(pluginInterface) });
         P = this;
 
         LuminaSheets.Init();

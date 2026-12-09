@@ -11,6 +11,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using TcUiKit;
 using static Artisan.CraftingLists.NqMaterialCheck;
 
 namespace Artisan.UI;
@@ -38,8 +39,6 @@ internal sealed class NqMaterialCheckView(NewCraftingList list) : IDisposable
     internal bool Draw()
     {
         var changed = false;
-        ImGui.TextWrapped("For each finished item, Raphael solves with your current stats, NQ materials only and the worst condition sequence. Materials used only by items that still reach max quality can be set to Quick Synthesis. The list does not change until you press Apply.".Loc());
-
         if (check.Running)
         {
             ImGui.TextUnformatted("Solving ?? / ??...".Loc(check.Done, check.Total));
@@ -64,7 +63,13 @@ internal sealed class NqMaterialCheckView(NewCraftingList list) : IDisposable
                 }
             }
             ImGui.SameLine();
-            ImGuiComponents.HelpMarker("Stats are each job's gearset plus the food and medicine set for that row (no company buff). Check again after changing gear or consumables.".Loc());
+            if (TcUi.InfoMarker())
+            {
+                using var tip = TcUi.BeginTooltip();
+                ImGui.TextUnformatted("For each finished item, Raphael solves with your current stats, NQ materials only and the worst condition sequence. Materials used only by items that still reach max quality can be set to Quick Synthesis. The list does not change until you press Apply.".Loc());
+                ImGui.Spacing();
+                ImGui.TextUnformatted("Stats are each job's gearset plus the food and medicine set for that row (no company buff). Check again after changing gear or consumables.".Loc());
+            }
         }
 
         if (cliMissing)

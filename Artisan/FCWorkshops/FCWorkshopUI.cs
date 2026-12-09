@@ -8,6 +8,7 @@ using ECommons.LanguageHelpers;
 using Dalamud.Bindings.ImGui;
 using Lumina.Excel.Sheets;
 using System;
+using TcUiKit;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -39,7 +40,8 @@ namespace Artisan.FCWorkshops
                 NumberOfLoops = 1;
             }
 
-            ImGui.TextWrapped(("In this tab, you can browse all the FC Workshop projects in the game. " +
+            ImGui.TextUnformatted("FC Workshops".Loc());
+            TcUi.InfoMarker(("In this tab, you can browse all the FC Workshop projects in the game. " +
                 "It is broken into 3 main sections. The first is an overview of the full project. " +
                 "The second breaks down each of the parts. " +
                 "The last is each of the phases. " +

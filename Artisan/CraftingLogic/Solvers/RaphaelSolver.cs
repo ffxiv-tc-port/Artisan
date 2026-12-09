@@ -22,6 +22,7 @@ using System.Numerics;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using TcUiKit;
 
 namespace Artisan.CraftingLogic.Solvers
 {
@@ -1097,8 +1098,12 @@ namespace Artisan.CraftingLogic.Solvers
                     //Svc.Log.Debug($"{curStats.Craftsmanship}/{craft.StatCraftsmanship} - {curStats.Control}/{craft.StatControl} - {curStats.CP}/{craft.StatCP}");
                     if (liveStats && craft.StatCraftsmanship != curStats.Craftsmanship && solverIsRaph)
                     {
-                        var craftsmanshipError = curStats.Craftsmanship - craft.StatCraftsmanship > 0 ? "(Excess of ??) ".Loc(curStats.Craftsmanship - craft.StatCraftsmanship) : "";
-                        ImGuiEx.Text(ImGuiColors.DalamudRed, "Your current Craftsmanship ??does not match the generated result.\nThis solver won't be used until they match due to possible early finishes.\n(You may just need to have the correct buffs applied)".Loc(craftsmanshipError));
+                        ImGuiEx.Text(ImGuiColors.DalamudRed, "Your Craftsmanship does not match the generated result - not used until it does.".Loc());
+                        if (TcUi.Hovered())
+                        {
+                            var craftsmanshipError = curStats.Craftsmanship - craft.StatCraftsmanship > 0 ? "(Excess of ??) ".Loc(curStats.Craftsmanship - craft.StatCraftsmanship) : "";
+                            TcUi.Tooltip("Your current Craftsmanship ??does not match the generated result.\nThis solver won't be used until they match due to possible early finishes.\n(You may just need to have the correct buffs applied)".Loc(craftsmanshipError));
+                        }
                     }
 
                     if (!solverIsRaph)
@@ -1128,7 +1133,8 @@ namespace Artisan.CraftingLogic.Solvers
                     if (ignored.Length > 0)
                     {
                         ImGuiEx.TextCentered(ImGuiColors.DalamudYellow, "A Raphael solution exists but does not match your current stats - not used.".Loc());
-                        ImGuiEx.Tooltip(ignored + "\n\n" + "Rebuild the solution with your current gear, or restore the stats it was generated for.".Loc());
+                        if (TcUi.Hovered())
+                            TcUi.Tooltip(ignored + "\n\n" + "Rebuild the solution with your current gear, or restore the stats it was generated for.".Loc());
                     }
 
                     // 求解失敗過的話,那件事本身要在**列上**看得見 —— 否則使用者只會看到
@@ -1137,7 +1143,8 @@ namespace Artisan.CraftingLogic.Solvers
                     if (failedReason.Length > 0)
                     {
                         ImGuiEx.TextCentered(ImGuiColors.DalamudYellow, "Raphael 求解失敗,已停止自動重試。");
-                        ImGuiEx.Tooltip(failedReason + "\n\n" + "按下方的按鈕會清掉這個結果並重新求解一次。");
+                        if (TcUi.Hovered())
+                            TcUi.Tooltip(failedReason + "\n\n" + "按下方的按鈕會清掉這個結果並重新求解一次。");
                     }
 
                     // 臨時解算器生效中就不要自動產生 Raphael 解:那是別的外掛透過 IPC 指定的,
@@ -1257,19 +1264,22 @@ namespace Artisan.CraftingLogic.Solvers
             bool changed = false;
 
             ImGui.Indent();
-            ImGui.TextWrapped("Raphael settings can change the performance and system memory consumption. If you have low amounts of RAM try not to change settings, recommended minimum amount of RAM free is 2GB".Loc());
-
             ImGui.SliderInt("Maximum Threads".Loc(), ref MaximumThreads, 0, Environment.ProcessorCount);
             if (ImGui.IsItemDeactivatedAfterEdit())
             {
                 P.Config.Save();
             }
-            ImGuiEx.TextWrapped("By default uses all it can, but on lower end machines you might need to use less cpu at the cost of speed. (0 = everything)".Loc());
+            if (TcUi.InfoMarker())
+            {
+                using var tip = TcUi.BeginTooltip();
+                ImGui.TextUnformatted("By default uses all it can, but on lower end machines you might need to use less cpu at the cost of speed. (0 = everything)".Loc());
+                ImGui.Spacing();
+                ImGui.TextUnformatted("Raphael settings can change the performance and system memory consumption. If you have low amounts of RAM try not to change settings, recommended minimum amount of RAM free is 2GB".Loc());
+            }
 
             changed |= ImGui.Checkbox("Ensure 100% reliability in macro generation".Loc(), ref AllowEnsureReliability);
-            ImGui.PushTextWrapPos(0);
-            ImGui.TextColored(new System.Numerics.Vector4(255, 0, 0, 1), "Ensuring reliability may not always work and is very CPU and RAM intensive, suggested RAM at least 16GB+ spare. NO SUPPORT SHALL BE GIVEN IF YOU HAVE THIS ON".Loc());
-            ImGui.PopTextWrapPos();
+            ImGuiEx.TextWrapped(ImGuiColors.DalamudRed, "Very CPU and RAM intensive (16GB+ spare RAM); no support while on.".Loc());
+            TcUi.HoverTip("Ensuring reliability may not always work and is very CPU and RAM intensive, suggested RAM at least 16GB+ spare. NO SUPPORT SHALL BE GIVEN IF YOU HAVE THIS ON".Loc());
             if (AllowEnsureReliability)
             {
                 ImGui.Indent();
@@ -1283,9 +1293,11 @@ namespace Artisan.CraftingLogic.Solvers
                 ImGui.Indent();
                 var reflect = Skills.Reflect.NameOfAction();
                 changed |= ImGui.Checkbox("Don't backload progress when one ?? fills quality; let Raphael pick the opener (usually ??)".Loc(reflect, Skills.MuscleMemory.NameOfAction()), ref LowQualityFreeOpener);
-                ImGuiComponents.HelpMarker("With backloading, every quality action comes before progress, so any craft that needs quality has to open with ??. When ?? on the first step already reaches max quality, that solve leaves backloading off and Raphael picks the opener itself. With automatic generation on, a cached solution that opens with ?? is re-solved once (the old one stays in use until the new one is ready); if Raphael still opens with ??, that solution is kept.".Loc(reflect, reflect, reflect, reflect));
+                if (TcUi.InfoMarker())
+                    TcUi.Tooltip("With backloading, every quality action comes before progress, so any craft that needs quality has to open with ??. When ?? on the first step already reaches max quality, that solve leaves backloading off and Raphael picks the opener itself. With automatic generation on, a cached solution that opens with ?? is re-solved once (the old one stays in use until the new one is ready); if Raphael still opens with ??, that solution is kept.".Loc(reflect, reflect, reflect, reflect));
                 changed |= ImGui.Checkbox("Also solve without backloading in the background; use that solution if it gets higher quality, or the same quality faster".Loc(), ref BackgroundNoBackload);
-                ImGuiComponents.HelpMarker("Crafting starts right away with the backloaded solution. Meanwhile Raphael solves the same recipe again without backloading in the background: one at a time, at most ?? threads, low priority, up to ?? minutes, and it steps aside (and retries later) whenever a solve you are waiting for starts. Later crafts of that recipe use the new solution if it reaches higher quality (even with more steps), or the same quality in fewer steps (or the same steps in less time); the craft in progress is not affected. Each solution is tried once per set of stats. Only runs with automatic generation on, and never on expert recipes.".Loc(RaphaelCache.BackgroundThreadCap, RaphaelCache.BackgroundTimeLimit.TotalMinutes));
+                if (TcUi.InfoMarker())
+                    TcUi.Tooltip("Crafting starts right away with the backloaded solution. Meanwhile Raphael solves the same recipe again without backloading in the background: one at a time, at most ?? threads, low priority, up to ?? minutes, and it steps aside (and retries later) whenever a solve you are waiting for starts. Later crafts of that recipe use the new solution if it reaches higher quality (even with more steps), or the same quality in fewer steps (or the same steps in less time); the craft in progress is not affected. Each solution is tried once per set of stats. Only runs with automatic generation on, and never on expert recipes.".Loc(RaphaelCache.BackgroundThreadCap, RaphaelCache.BackgroundTimeLimit.TotalMinutes));
                 ImGui.Unindent();
             }
             changed |= ImGui.Checkbox("Show specialist options when available".Loc(), ref ShowSpecialistSettings);
@@ -1295,7 +1307,8 @@ namespace Artisan.CraftingLogic.Solvers
                 var heartAndSoul = Skills.HeartAndSoul.NameOfAction();
                 var quickInno = Skills.QuickInnovation.NameOfAction();
                 changed |= ImGui.Checkbox("Collectables (not Cosmic Exploration, not expert): don't use ?? or ?? when the target collectability tier is reachable without them".Loc(heartAndSoul, quickInno), ref CollectableSaveDelineations);
-                ImGuiComponents.HelpMarker("Saves a Crafter's Delineation per craft. On a specialist job, for collectables without required quality, Raphael first solves without ?? and ??. If that solution, played in normal conditions, reaches the collectability tier chosen in the solver settings, it is used. Otherwise Raphael solves again with them allowed, and chat says so once. Cosmic Exploration, expert recipes and all other recipes are unchanged. With automatic generation on, a cached collectable solution that uses them is re-solved once (the old one stays in use until the new one is ready).".Loc(heartAndSoul, quickInno));
+                if (TcUi.InfoMarker())
+                    TcUi.Tooltip("Saves a Crafter's Delineation per craft. On a specialist job, for collectables without required quality, Raphael first solves without ?? and ??. If that solution, played in normal conditions, reaches the collectability tier chosen in the solver settings, it is used. Otherwise Raphael solves again with them allowed, and chat says so once. Cosmic Exploration, expert recipes and all other recipes are unchanged. With automatic generation on, a cached collectable solution that uses them is re-solved once (the old one stays in use until the new one is ready).".Loc(heartAndSoul, quickInno));
                 ImGui.Unindent();
             }
             changed |= ImGui.Checkbox("Automatically generate a solution if a valid one hasn't been created.".Loc(), ref AutoGenerate);
@@ -1314,7 +1327,8 @@ namespace Artisan.CraftingLogic.Solvers
                 ImGui.Indent();
                 changed |= ImGui.Checkbox("Apply to all valid crafts".Loc(), ref AutoSwitchOnAll);
                 changed |= ImGui.Checkbox("Cosmic Exploration: use Raphael on recipes with no assigned solver".Loc(), ref CosmicUnassignedRaphael);
-                ImGuiComponents.HelpMarker("Uses a Raphael solution that matches your current stats even if it was generated on another job. When another plugin (e.g. ICE) starts the craft and automatic generation is on, a solution is first generated with your current stats (waits up to ?? seconds). If that fails or times out, the craft starts on the usual solver and the log says why.".Loc(CosmicRaphaelGate.WaitLimit.TotalSeconds));
+                if (TcUi.InfoMarker())
+                    TcUi.Tooltip("Uses a Raphael solution that matches your current stats even if it was generated on another job. When another plugin (e.g. ICE) starts the craft and automatic generation is on, a solution is first generated with your current stats (waits up to ?? seconds). If that fails or times out, the craft starts on the usual solver and the log says why.".Loc(CosmicRaphaelGate.WaitLimit.TotalSeconds));
                 ImGui.Unindent();
             }
 
@@ -1326,19 +1340,23 @@ namespace Artisan.CraftingLogic.Solvers
             var excellent = CraftData.Condition.Excellent.ToLocalizedString();
             var poor = CraftData.Condition.Poor.ToLocalizedString();
             changed |= ImGui.Checkbox("Reorder plan steps around ?? / ?? / ?? conditions".Loc(good, excellent, poor), ref OpportunisticReorder);
-            ImGuiComponents.HelpMarker("On ?? or ??, the next planned quality action is used first and the planned buff or repair moves one step later (?? is always followed by ??). On ??, the next planned non-quality action is used first and the touch moves to the next step. Only done when simulating the rest of the plan still finishes the craft with at least the same quality; on a tie the shorter craft wins, but only if it would still finish without skipping quality actions.".Loc(good, excellent, excellent, poor, poor));
+            if (TcUi.InfoMarker())
+                TcUi.Tooltip("On ?? or ??, the next planned quality action is used first and the planned buff or repair moves one step later (?? is always followed by ??). On ??, the next planned non-quality action is used first and the touch moves to the next step. Only done when simulating the rest of the plan still finishes the craft with at least the same quality; on a tie the shorter craft wins, but only if it would still finish without skipping quality actions.".Loc(good, excellent, excellent, poor, poor));
             changed |= ImGui.Checkbox("On ?? / ??, trade a later quality action for a touch now when the plan has no CP or durability to spare".Loc(good, excellent), ref OpportunisticTradeTouch);
-            ImGuiComponents.HelpMarker("Raphael plans usually end with no CP or durability left, so an extra touch on ?? or ?? can't be fitted in and the planned synthesis is used instead. With this on, a touch now (?? or the next planned touch) is tried together with dropping one later quality action from the plan, and it is used only when simulating the rest of the plan in normal conditions still finishes the craft with strictly higher quality.".Loc(good, excellent, Skills.PreciseTouch.NameOfAction()));
+            if (TcUi.InfoMarker())
+                TcUi.Tooltip("Raphael plans usually end with no CP or durability left, so an extra touch on ?? or ?? can't be fitted in and the planned synthesis is used instead. With this on, a touch now (?? or the next planned touch) is tried together with dropping one later quality action from the plan, and it is used only when simulating the rest of the plan in normal conditions still finishes the craft with strictly higher quality.".Loc(good, excellent, Skills.PreciseTouch.NameOfAction()));
             ImGui.Unindent();
 
             changed |= ImGui.Checkbox("If the rest of the plan can no longer finish progress, skip quality actions to finish the craft".Loc(), ref ProgressRescue);
             ImGuiComponents.HelpMarker("Before each quality action the rest of the plan is simulated in normal conditions (the tightest case for durability and CP). If it would run out of durability or CP before progress is done, but skipping the remaining quality actions would still finish, this quality action is skipped; it is re-checked every step, so only as many are skipped as needed. Trades some quality for not failing the craft. Nothing is skipped while the plan can still finish.".Loc());
 
             changed |= ImGui.Checkbox("Cosmic Exploration Hard+: when the solution can't reach max quality, go for max quality with Material Miracle and chance-based actions".Loc(), ref FullQualityGamble);
-            ImGuiComponents.HelpMarker("Hard+ final items are scored by quality percentage, and the gold star needs every item at max quality. When the Raphael solution doesn't reach max quality even in normal conditions, the craft is handed to the expert solver instead, which uses Material Miracle and actions that can fail (??, ??, ??) to push for max quality. Only when the mission has Material Miracle, it is enabled, and a charge is left when the craft starts; on two-item missions each item uses at most half of the charges. Otherwise the Raphael solution is used as before. The log says which one was used and why.".Loc(Skills.HastyTouch.NameOfAction(), Skills.DaringTouch.NameOfAction(), Skills.RapidSynthesis.NameOfAction()));
+            if (TcUi.InfoMarker())
+                TcUi.Tooltip("Hard+ final items are scored by quality percentage, and the gold star needs every item at max quality. When the Raphael solution doesn't reach max quality even in normal conditions, the craft is handed to the expert solver instead, which uses Material Miracle and actions that can fail (??, ??, ??) to push for max quality. Only when the mission has Material Miracle, it is enabled, and a charge is left when the craft starts; on two-item missions each item uses at most half of the charges. Otherwise the Raphael solution is used as before. The log says which one was used and why.".Loc(Skills.HastyTouch.NameOfAction(), Skills.DaringTouch.NameOfAction(), Skills.RapidSynthesis.NameOfAction()));
 
             changed |= ImGui.Checkbox("Skip the remaining quality actions once quality is maxed".Loc(), ref SkipQualityWhenMaxed);
-            ImGuiComponents.HelpMarker("When good conditions or deviations fill quality earlier than planned, the rest of the plan's touches, ??, ??, ?? and ?? are skipped and the craft goes straight on to progress. Repairs and progress buffs are kept. Saves steps and avoids spending Delineations on ??.".Loc(Skills.ByregotsBlessing.NameOfAction(), Skills.Innovation.NameOfAction(), Skills.GreatStrides.NameOfAction(), Skills.QuickInnovation.NameOfAction(), Skills.QuickInnovation.NameOfAction()));
+            if (TcUi.InfoMarker())
+                TcUi.Tooltip("When good conditions or deviations fill quality earlier than planned, the rest of the plan's touches, ??, ??, ?? and ?? are skipped and the craft goes straight on to progress. Repairs and progress buffs are kept. Saves steps and avoids spending Delineations on ??.".Loc(Skills.ByregotsBlessing.NameOfAction(), Skills.Innovation.NameOfAction(), Skills.GreatStrides.NameOfAction(), Skills.QuickInnovation.NameOfAction(), Skills.QuickInnovation.NameOfAction()));
 
             changed |= ImGui.Checkbox("Allow automatic fallback to the standard solver".Loc(), ref AllowFallbackToStandard);
             ImGuiComponents.HelpMarker("When the solver a recipe is assigned to cannot be used right now - Raphael with no cached solution matching your current stats, an assigned macro that was deleted - Artisan quietly starts the craft on the standard solver instead. Turn this off to make it stop and tell you which solver was unavailable rather than silently crafting with a different one.".Loc());

@@ -19,6 +19,7 @@ using Microsoft.CodeAnalysis;
 using OtterGui;
 using OtterGui.Extensions;
 using System;
+using TcUiKit;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -168,7 +169,8 @@ namespace Artisan.UI
 
         private static void DrawIntro()
         {
-            ImGuiEx.TextWrapped("In this simulator, you can test out different solvers against recipes and analyze how well they perform. You can set your HQ ingredient layouts, set consumables and even which gearset to use. The simulator can be configured to randomize conditions or use \"Normal\" condition only, so actual execution mileage may vary.".Loc());
+            ImGui.TextUnformatted("Simulator".Loc());
+            TcUi.InfoMarker("In this simulator, you can test out different solvers against recipes and analyze how well they perform. You can set your HQ ingredient layouts, set consumables and even which gearset to use. The simulator can be configured to randomize conditions or use \"Normal\" condition only, so actual execution mileage may vary.".Loc());
         }
 
         private static void DrawSolverMode()

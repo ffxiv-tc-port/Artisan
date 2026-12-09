@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using TcUiKit;
 
 namespace Artisan.CraftingLists
 {
@@ -46,8 +47,14 @@ namespace Artisan.CraftingLists
 
         public static void Draw()
         {
-            ImGui.TextWrapped("This section is for building lists based on certain criteria rather than individually. Give your list a name and select your criteria from below then select \"Build List\" and a new list will be created with all items that match the criteria. If you do not select any checkboxes then that category will be treated as \"Any\" or \"All\" except for which job crafts it.".Loc());
-            ImGuiEx.TextWrapped(SharedText.JobAbbreviations.Loc());
+            ImGui.TextUnformatted("List Builder".Loc());
+            if (TcUi.InfoMarker())
+            {
+                using var tip = TcUi.BeginTooltip();
+                ImGui.TextUnformatted("This section is for building lists based on certain criteria rather than individually. Give your list a name and select your criteria from below then select \"Build List\" and a new list will be created with all items that match the criteria. If you do not select any checkboxes then that category will be treated as \"Any\" or \"All\" except for which job crafts it.".Loc());
+                ImGui.Spacing();
+                ImGui.TextUnformatted(SharedText.JobAbbreviations.Loc());
+            }
 
             ImGui.Separator();
 

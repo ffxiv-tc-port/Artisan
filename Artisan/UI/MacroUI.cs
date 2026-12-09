@@ -11,6 +11,7 @@ using ECommons.Logging;
 using Dalamud.Bindings.ImGui;
 using Newtonsoft.Json;
 using System;
+using TcUiKit;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -44,7 +45,8 @@ namespace Artisan.UI
 
         internal static void Draw()
         {
-            ImGui.TextWrapped("This tab will allow you to add macros that Artisan can use instead of its own decisions. Once you create a new macro, click on it from the list below to open up the macro editor window for your macro.".Loc());
+            ImGui.TextUnformatted("Macros".Loc());
+            TcUi.InfoMarker("This tab will allow you to add macros that Artisan can use instead of its own decisions. Once you create a new macro, click on it from the list below to open up the macro editor window for your macro.".Loc());
             ImGui.Separator();
 
             if (Svc.ClientState.IsLoggedIn && Crafting.CurState is not Crafting.State.IdleNormal and not Crafting.State.IdleBetween)

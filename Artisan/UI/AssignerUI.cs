@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
+using TcUiKit;
 
 namespace Artisan.UI
 {
@@ -38,8 +39,14 @@ namespace Artisan.UI
 
         public static void Draw()
         {
-            ImGuiEx.TextWrapped("This tab allows you to quickly assign solvers and consumables to recipes based on recipe criteria.".Loc());
-            ImGuiEx.TextWrapped(SharedText.JobAbbreviations.Loc());
+            ImGui.TextUnformatted("Recipe Assigner".Loc());
+            if (TcUi.InfoMarker())
+            {
+                using var tip = TcUi.BeginTooltip();
+                ImGui.TextUnformatted("This tab allows you to quickly assign solvers and consumables to recipes based on recipe criteria.".Loc());
+                ImGui.Spacing();
+                ImGui.TextUnformatted(SharedText.JobAbbreviations.Loc());
+            }
             ImGui.Separator();
             ImGui.Spacing();
             DrawCriteria();

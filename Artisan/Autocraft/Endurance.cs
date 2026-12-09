@@ -25,6 +25,7 @@ using System.Linq;
 using System.Threading;
 using static ECommons.GenericHelpers;
 using Artisan.IPC;
+using TcUiKit;
 
 namespace Artisan.Autocraft
 {
@@ -120,7 +121,8 @@ namespace Artisan.Autocraft
                 return;
             }
 
-            ImGui.TextWrapped("Endurance mode is Artisan's way to repeat the same craft over and over, either so many times or until you run out of materials. It has full capabilities to automatically repair your gear once a piece is under a certain percentage, use food/potions/exp manuals and extract materia from spiritbonding. Please note these settings are independent of crafting list settings, and only intended to be used to craft the one item repeatedly.".Loc());
+            ImGui.TextUnformatted("Endurance".Loc());
+            TcUi.InfoMarker("Endurance mode is Artisan's way to repeat the same craft over and over, either so many times or until you run out of materials. It has full capabilities to automatically repair your gear once a piece is under a certain percentage, use food/potions/exp manuals and extract materia from spiritbonding. Please note these settings are independent of crafting list settings, and only intended to be used to craft the one item repeatedly.".Loc());
             ImGui.Separator();
             ImGui.Spacing();
 
@@ -162,7 +164,9 @@ namespace Artisan.Autocraft
                 P.Config.Repair = repairs;
                 P.Config.Save();
             }
-            ImGuiComponents.HelpMarker(SharedText.AutoRepairHelp.Loc(RepairManager.GetMinEquippedPercent(), RepairManager.GetNPCRepairPrice()));
+            // 說明要走訪身上裝備並查修理價格表：只在滑鼠指著說明圖示時才組。
+            if (TcUi.InfoMarker())
+                TcUi.Tooltip(SharedText.AutoRepairHelp.Loc(RepairManager.GetMinEquippedPercent(), RepairManager.GetNPCRepairPrice()));
             if (P.Config.Repair)
             {
                 //ImGui.SameLine();

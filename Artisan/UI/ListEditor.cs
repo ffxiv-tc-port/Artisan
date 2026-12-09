@@ -37,6 +37,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using TcUiKit;
 
 internal class ListEditor : Window, IDisposable
 {
@@ -1728,22 +1729,22 @@ internal class ListEditor : Window, IDisposable
         {
             ImGui.PushStyleColor(ImGuiCol.Button, ImGuiColors.HealerGreen);
             ImGui.BeginDisabled(true);
-            ImGui.Button("", new Vector2(23, 23));
+            ImGui.Button("", new Vector2(TcUi.Px(23), TcUi.Px(23)));
             ImGui.EndDisabled();
             ImGui.PopStyleColor();
             ImGui.SameLine();
-            ImGui.SetCursorPosX(ImGui.GetCursorPosX() - 7);
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() - TcUi.Px(7));
             ImGui.Text(inventoryLegendText.Get(" - Inventory has all required items ??", SelectedList.SkipIfEnough && SelectedList.SkipLiteral ? "" : "or is not required due to owning crafted materials using this ingredient".Loc()));
 
             if (RetainerInfo.ATools)
             {
                 ImGui.PushStyleColor(ImGuiCol.Button, ImGuiColors.DalamudOrange);
                 ImGui.BeginDisabled(true);
-                ImGui.Button("", new Vector2(23, 23));
+                ImGui.Button("", new Vector2(TcUi.Px(23), TcUi.Px(23)));
                 ImGui.EndDisabled();
                 ImGui.PopStyleColor();
                 ImGui.SameLine();
-                ImGui.SetCursorPosX(ImGui.GetCursorPosX() - 7);
+                ImGui.SetCursorPosX(ImGui.GetCursorPosX() - TcUi.Px(7));
                 ImGui.Text(" - Combination of Retainer & Inventory has all required items".Loc());
             }
 
@@ -1751,39 +1752,29 @@ internal class ListEditor : Window, IDisposable
             // and the legend swatch has to match the rows it explains.
             ImGui.PushStyleColor(ImGuiCol.Button, ImGuiColors.TankBlue);
             ImGui.BeginDisabled(true);
-            ImGui.Button("", new Vector2(23, 23));
+            ImGui.Button("", new Vector2(TcUi.Px(23), TcUi.Px(23)));
             ImGui.EndDisabled();
             ImGui.PopStyleColor();
             ImGui.SameLine();
-            ImGui.SetCursorPosX(ImGui.GetCursorPosX() - 7);
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() - TcUi.Px(7));
             ImGui.Text(" - Combination of Inventory & Craftable has all required items.".Loc());
             ImGuiComponents.HelpMarker("This is a per-item visual estimate only. Several items on the list can be planning to use the same raw materials, so this colour is deliberately not used to reduce the Remaining or shopping quantities.".Loc());
         }
 
 
-        // 寬度隨字級、高度給 0＝依內文自動（AlwaysAutoResize），「關閉說明」畫在內文之後，不會壓到字。
-        var displaySize = ImGui.GetIO().DisplaySize;
-        ImGui.SetNextWindowSize(new Vector2(MathF.Min(1024f * ImGui.GetFontSize() / 16f, displaySize.X * 0.9f), 0));
-        ImGui.SetNextWindowPos(displaySize / 2, ImGuiCond.Always, new Vector2(0.5f, 0.5f));
-
-        using var popup = ImRaii.Popup("HelpPopup",
-            ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.Modal);
-        if (!popup)
+        using var help = TcUi.BeginHelpWindow("HelpPopup", "Close Help".Loc());
+        if (!help.Open)
             return;
 
         ImGui.TextWrapped("This ingredients table shows you everything needed to craft the items on your list. The basic functionality of the table shows you information such as how many of an ingredient is in your inventory, sources of an ingredient, if it has a zone it can be gathered in etc.".Loc());
         ImGui.Dummy(new Vector2(0));
-        ImGui.BulletText("You can click on the column headers to filter the results, either through typing or on a pre-determined filter.".Loc());
-        ImGui.BulletText("Right clicking on a header will allow you to show/hide different columns or resize columns.".Loc());
-        ImGui.BulletText("Right clicking on an ingredient name opens a context menu with further options.".Loc());
-        ImGui.BulletText("Clicking and dragging on the space on the headers between columns (as shown by it lighting up) allows you to re-order the columns.".Loc());
-        ImGui.BulletText("Don't see any items? Check the table headers for a red heading. This indicates this column is being filtered on. Right clicking the header will clear the filter.".Loc());
-        ImGui.BulletText("You can extend the functionality of the table by installing the following plugins:\n- Allagan Tools (Enables all retainer features)\n- Item Vendor Lookup\n- Gatherbuddy\n- Monster Loot Hunter".Loc());
-        ImGui.BulletText("Tip: Filter on \"Remaining Needed\" and \"Sources\" when gathering to help filter on items missing, along with sorting by gathered zone\nto help reduce travel times.".Loc());
-
-        ImGui.Spacing();
-        if (ImGui.Button("Close Help".Loc(), -Vector2.UnitX))
-            ImGui.CloseCurrentPopup();
+        TcUi.Bullet("You can click on the column headers to filter the results, either through typing or on a pre-determined filter.".Loc());
+        TcUi.Bullet("Right clicking on a header will allow you to show/hide different columns or resize columns.".Loc());
+        TcUi.Bullet("Right clicking on an ingredient name opens a context menu with further options.".Loc());
+        TcUi.Bullet("Clicking and dragging on the space on the headers between columns (as shown by it lighting up) allows you to re-order the columns.".Loc());
+        TcUi.Bullet("Don't see any items? Check the table headers for a red heading. This indicates this column is being filtered on. Right clicking the header will clear the filter.".Loc());
+        TcUi.Bullet("You can extend the functionality of the table by installing the following plugins:\n- Allagan Tools (Enables all retainer features)\n- Item Vendor Lookup\n- Gatherbuddy\n- Monster Loot Hunter".Loc());
+        TcUi.Bullet("Tip: Filter on \"Remaining Needed\" and \"Sources\" when gathering to help filter on items missing, along with sorting by gathered zone\nto help reduce travel times.".Loc());
     }
 
     private int collectableNqSeen;
@@ -1875,7 +1866,9 @@ internal class ListEditor : Window, IDisposable
             P.Config.Save();
         }
 
-        ImGuiComponents.HelpMarker(SharedText.AutoRepairHelp.Loc(RepairManager.GetMinEquippedPercent(), RepairManager.GetNPCRepairPrice()));
+        // 說明要走訪身上裝備並查修理價格表：只在滑鼠指著說明圖示時才組。
+        if (TcUi.InfoMarker())
+            TcUi.Tooltip(SharedText.AutoRepairHelp.Loc(RepairManager.GetMinEquippedPercent(), RepairManager.GetNPCRepairPrice()));
 
         if (SelectedList.Repair)
         {

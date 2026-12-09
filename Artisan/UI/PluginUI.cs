@@ -20,6 +20,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Numerics;
+using TcUiKit;
 using ThreadLoadImageHandler = ECommons.ImGuiMethods.ThreadLoadImageHandler;
 
 namespace Artisan.UI
@@ -300,73 +301,11 @@ namespace Artisan.UI
             });
             ImGui.Spacing();
 
-            ImGuiEx.TextWrapped("I would first like to thank you for downloading my little crafting plugin. I have been working on Artisan consistently since June 2022 and it's my magnum opus of a plugin.".Loc());
             ImGuiEx.TextWrapped("It is free and you should not be paying anyone for it.".Loc());
             ImGui.Spacing();
-            ImGuiEx.TextWrapped("Before you get started with Artisan, we should go over a few things about how the plugin works. Artisan is simple to use once you understand a few key factors.".Loc());
-
-            ImGui.Spacing();
-            ImGuiEx.LineCentered("###ArtisanModes", () =>
-            {
-                ImGuiEx.TextUnderlined("Crafting Modes".Loc());
-            });
-            ImGui.Spacing();
-
-            ImGuiEx.TextWrapped(("Artisan features an \"Automatic Action Execution Mode\" which merely takes the suggestions provided to it and performs the action on your behalf." +
-                                " By default, this will fire as fast as the game allows, which is faster than normal macros." +
-                                " You are not bypassing any sort of game restrictions doing this, however you can set a delay should you choose to." +
-                                " Enabling this has nothing to do with the suggestion making process Artisan uses by default.").Loc());
-
-            var automode = Path.Combine(Svc.PluginInterface.AssemblyLocation.DirectoryName!, "Images/AutoMode.png");
-
-            if (ThreadLoadImageHandler.TryGetTextureWrap(automode, out var example))
-            {
-                ImGuiEx.LineCentered("###AutoModeExample", () =>
-                {
-                    ImGui.Image(example.Handle, new Vector2(example.Width, example.Height));
-                });
-            }
-
-            ImGuiEx.TextWrapped(("If you do not have the automatic mode enabled, you will have access to 2 more modes. \"Semi-Manual Mode\" and \"Full Manual\"." +
-                                " \"Semi-Manual Mode\" will appear in a small pop-up window when you start crafting.").Loc());
-
-            var craftWindowExample = Path.Combine(Svc.PluginInterface.AssemblyLocation.DirectoryName!, "Images/ThemeCraftingWindowExample.png");
-
-            if (ThreadLoadImageHandler.TryGetTextureWrap(craftWindowExample, out example))
-            {
-                ImGuiEx.LineCentered("###CraftWindowExample", () =>
-                {
-                    ImGui.Image(example.Handle, new Vector2(example.Width, example.Height));
-                });
-            }
-
-            ImGuiEx.TextWrapped(("By clicking the \"Execute recommended action\" button, you are instructing the plugin to perform the suggestion it has recommended." +
-                " This considered semi-manual as you still have to click each action, but you don't have to worry about finding them on your hotbars." +
-                " \"Full-Manual\" mode is performed by pressing the buttons on your hotbar as normal." +
-                " You are provided with an aid by default as Artisan will highlight the action on your hotbar if it is slotted. (This can be disabled in the settings)").Loc());
-
-            var outlineExample = Path.Combine(Svc.PluginInterface.AssemblyLocation.DirectoryName!, "Images/OutlineExample.png");
-
-            if (ThreadLoadImageHandler.TryGetTextureWrap(outlineExample, out example))
-            {
-                ImGuiEx.LineCentered("###OutlineExample", () =>
-                {
-                    ImGui.Image(example.Handle, new Vector2(example.Width, example.Height));
-                });
-            }
-
-            ImGui.Spacing();
-            ImGuiEx.LineCentered("###ArtisanSuggestions", () =>
-            {
-                ImGuiEx.TextUnderlined("Solvers/Macros".Loc());
-            });
-            ImGui.Spacing();
-
-            ImGuiEx.TextWrapped(("Artisan by default will provide you with suggestions on what your next crafting step should be. This solver is not perfect however and it is definitely not a substitute for having appropriate gear. " +
-                "You do not need to do anything to enable this behaviour other than have Artisan enabled. " +
-                "\n\n" +
-                "If you are trying to tackle a craft that the default solver cannot craft, Artisan allows you to build macros which can be used as the suggestions instead of the default solver. " +
-                "Artisan macros have the benefit of not being restricted in length, can fire off as fast as the game allows and also allows some additional options to tweak on the fly.").Loc());
+            if (ImGui.Button("Need Help?".Loc()))
+                ImGui.OpenPopup("OverviewHelp");
+            DrawOverviewHelp();
 
             ImGui.Spacing();
             ImGuiEx.TextUnderlined("Click here to be taken to the Macro menu.".Loc());
@@ -378,38 +317,6 @@ namespace Artisan.UI
             {
                 OpenWindow = OpenWindow.Macro;
             }
-            ImGui.Spacing();
-            ImGuiEx.TextWrapped("Once you have created a macro, you will have to assign it to a recipe. This is easily accomplished by using the Recipe Window dropdown. By default, this is attached to the top right of the in-game crafting log window but can be unattached in the settings.".Loc());
-
-
-            var recipeWindowExample = Path.Combine(Svc.PluginInterface.AssemblyLocation.DirectoryName!, "Images/RecipeWindowExample.png");
-
-            if (ThreadLoadImageHandler.TryGetTextureWrap(recipeWindowExample, out example))
-            {
-                ImGuiEx.LineCentered("###RecipeWindowExample", () =>
-                {
-                    ImGui.Image(example.Handle, new Vector2(example.Width, example.Height));
-                });
-            }
-
-
-            ImGuiEx.TextWrapped(("Select a macro you have created from the dropdown box. " +
-                "When you go to craft this item, the suggestions will be replaced by the contents of your macro.").Loc());
-
-
-            ImGui.Spacing();
-            ImGuiEx.LineCentered("###Endurance", () =>
-            {
-                ImGuiEx.TextUnderlined("Endurance".Loc());
-            });
-            ImGui.Spacing();
-
-            ImGuiEx.TextWrapped(("Artisan has a mode titled \"Endurance Mode\" which is basically a fancier way of saying \"Auto-repeat mode\" which will continually try to craft the same item for you. " +
-                "Endurance Mode works by selecting a recipe from the in-game crafting log and enabling the feature. " +
-                "Your character will then attempt to keep crafting that item as many times as you have materials for it. " +
-                "\n\n" +
-                "The other features should hopefully be self-explanatory as Endurance Mode can also manage the usage of your food, potions, manuals, repairs and materia extraction between crafts. " +
-                "The repair feature only supports repairing with dark matter and does not support repair NPCs.").Loc());
 
             ImGui.Spacing();
             ImGuiEx.TextUnderlined("Click here to be taken to the Endurance menu.".Loc());
@@ -421,17 +328,6 @@ namespace Artisan.UI
             {
                 OpenWindow = OpenWindow.Endurance;
             }
-
-            ImGui.Spacing();
-            ImGuiEx.LineCentered("###Lists", () =>
-            {
-                ImGuiEx.TextUnderlined("Crafting Lists".Loc());
-            });
-            ImGui.Spacing();
-
-            ImGuiEx.TextWrapped(("Artisan also has the ability to create a list of items and have it start crafting each of them, one after another, automatically. " +
-                "Crafting lists have a lot of powerful tools to streamline the process of going from materials to final products. " +
-                "It also supports importing and exporting to Teamcraft.").Loc());
 
             ImGui.Spacing();
             ImGuiEx.TextUnderlined("Click here to be taken to the Crafting List menu.".Loc());
@@ -478,14 +374,144 @@ namespace Artisan.UI
 
         }
 
+        // 概觀的教學長文（含示意圖）收在說明視窗；分頁上只留免費聲明、說明按鈕、各功能入口與問題回報連結。
+        private void DrawOverviewHelp()
+        {
+            using var help = TcUi.BeginHelpWindow("OverviewHelp", "Close Help".Loc());
+            if (!help.Open)
+                return;
+            // 內文含圖、比螢幕還高：放進固定高度的捲動區，關閉鈕才不會被推出畫面外。
+            ImGui.BeginChild("###OverviewHelpBody", new Vector2(0, ImGui.GetIO().DisplaySize.Y * 0.7f));
+            try
+            {
+                ImGuiEx.TextWrapped("I would first like to thank you for downloading my little crafting plugin. I have been working on Artisan consistently since June 2022 and it's my magnum opus of a plugin.".Loc());
+                ImGui.Spacing();
+                ImGuiEx.TextWrapped("Before you get started with Artisan, we should go over a few things about how the plugin works. Artisan is simple to use once you understand a few key factors.".Loc());
+
+                ImGui.Spacing();
+                ImGuiEx.LineCentered("###ArtisanModes", () =>
+                {
+                    ImGuiEx.TextUnderlined("Crafting Modes".Loc());
+                });
+                ImGui.Spacing();
+
+                ImGuiEx.TextWrapped(("Artisan features an \"Automatic Action Execution Mode\" which merely takes the suggestions provided to it and performs the action on your behalf." +
+                                    " By default, this will fire as fast as the game allows, which is faster than normal macros." +
+                                    " You are not bypassing any sort of game restrictions doing this, however you can set a delay should you choose to." +
+                                    " Enabling this has nothing to do with the suggestion making process Artisan uses by default.").Loc());
+
+                var automode = Path.Combine(Svc.PluginInterface.AssemblyLocation.DirectoryName!, "Images/AutoMode.png");
+
+                if (ThreadLoadImageHandler.TryGetTextureWrap(automode, out var example))
+                {
+                    ImGuiEx.LineCentered("###AutoModeExample", () =>
+                    {
+                        ImGui.Image(example.Handle, new Vector2(example.Width, example.Height));
+                    });
+                }
+
+                ImGuiEx.TextWrapped(("If you do not have the automatic mode enabled, you will have access to 2 more modes. \"Semi-Manual Mode\" and \"Full Manual\"." +
+                                    " \"Semi-Manual Mode\" will appear in a small pop-up window when you start crafting.").Loc());
+
+                var craftWindowExample = Path.Combine(Svc.PluginInterface.AssemblyLocation.DirectoryName!, "Images/ThemeCraftingWindowExample.png");
+
+                if (ThreadLoadImageHandler.TryGetTextureWrap(craftWindowExample, out example))
+                {
+                    ImGuiEx.LineCentered("###CraftWindowExample", () =>
+                    {
+                        ImGui.Image(example.Handle, new Vector2(example.Width, example.Height));
+                    });
+                }
+
+                ImGuiEx.TextWrapped(("By clicking the \"Execute recommended action\" button, you are instructing the plugin to perform the suggestion it has recommended." +
+                    " This considered semi-manual as you still have to click each action, but you don't have to worry about finding them on your hotbars." +
+                    " \"Full-Manual\" mode is performed by pressing the buttons on your hotbar as normal." +
+                    " You are provided with an aid by default as Artisan will highlight the action on your hotbar if it is slotted. (This can be disabled in the settings)").Loc());
+
+                var outlineExample = Path.Combine(Svc.PluginInterface.AssemblyLocation.DirectoryName!, "Images/OutlineExample.png");
+
+                if (ThreadLoadImageHandler.TryGetTextureWrap(outlineExample, out example))
+                {
+                    ImGuiEx.LineCentered("###OutlineExample", () =>
+                    {
+                        ImGui.Image(example.Handle, new Vector2(example.Width, example.Height));
+                    });
+                }
+                ImGui.Spacing();
+                ImGuiEx.LineCentered("###ArtisanSuggestions", () =>
+                {
+                    ImGuiEx.TextUnderlined("Solvers/Macros".Loc());
+                });
+                ImGui.Spacing();
+
+                ImGuiEx.TextWrapped(("Artisan by default will provide you with suggestions on what your next crafting step should be. This solver is not perfect however and it is definitely not a substitute for having appropriate gear. " +
+                    "You do not need to do anything to enable this behaviour other than have Artisan enabled. " +
+                    "\n\n" +
+                    "If you are trying to tackle a craft that the default solver cannot craft, Artisan allows you to build macros which can be used as the suggestions instead of the default solver. " +
+                    "Artisan macros have the benefit of not being restricted in length, can fire off as fast as the game allows and also allows some additional options to tweak on the fly.").Loc());
+                ImGui.Spacing();
+                ImGuiEx.TextWrapped("Once you have created a macro, you will have to assign it to a recipe. This is easily accomplished by using the Recipe Window dropdown. By default, this is attached to the top right of the in-game crafting log window but can be unattached in the settings.".Loc());
+
+
+                var recipeWindowExample = Path.Combine(Svc.PluginInterface.AssemblyLocation.DirectoryName!, "Images/RecipeWindowExample.png");
+
+                if (ThreadLoadImageHandler.TryGetTextureWrap(recipeWindowExample, out example))
+                {
+                    ImGuiEx.LineCentered("###RecipeWindowExample", () =>
+                    {
+                        ImGui.Image(example.Handle, new Vector2(example.Width, example.Height));
+                    });
+                }
+
+
+                ImGuiEx.TextWrapped(("Select a macro you have created from the dropdown box. " +
+                    "When you go to craft this item, the suggestions will be replaced by the contents of your macro.").Loc());
+
+                ImGui.Spacing();
+                ImGuiEx.LineCentered("###Endurance", () =>
+                {
+                    ImGuiEx.TextUnderlined("Endurance".Loc());
+                });
+                ImGui.Spacing();
+
+                ImGuiEx.TextWrapped(("Artisan has a mode titled \"Endurance Mode\" which is basically a fancier way of saying \"Auto-repeat mode\" which will continually try to craft the same item for you. " +
+                    "Endurance Mode works by selecting a recipe from the in-game crafting log and enabling the feature. " +
+                    "Your character will then attempt to keep crafting that item as many times as you have materials for it. " +
+                    "\n\n" +
+                    "The other features should hopefully be self-explanatory as Endurance Mode can also manage the usage of your food, potions, manuals, repairs and materia extraction between crafts. " +
+                    "The repair feature only supports repairing with dark matter and does not support repair NPCs.").Loc());
+
+                ImGui.Spacing();
+                ImGuiEx.LineCentered("###Lists", () =>
+                {
+                    ImGuiEx.TextUnderlined("Crafting Lists".Loc());
+                });
+                ImGui.Spacing();
+
+                ImGuiEx.TextWrapped(("Artisan also has the ability to create a list of items and have it start crafting each of them, one after another, automatically. " +
+                    "Crafting lists have a lot of powerful tools to streamline the process of going from materials to final products. " +
+                    "It also supports importing and exporting to Teamcraft.").Loc());
+            }
+            finally
+            {
+                ImGui.EndChild();
+            }
+        }
+
         private static string DelicateFinisherHelp()
             => "When the solver's next action is a progress-only synthesis that completes the craft, ?? is used instead if it also completes progress, you have the CP and quality is below max: the craft still finishes (even if durability runs out on that step), with extra quality. Every earlier step stays the same, so whether the craft completes is unaffected. Applies to every solver (including Raphael and macros) except the Progress Only solver, and not to normal recipes when Max Quality% is 0. Offline measurement: never triggers with the expert solver on the 742-type expert recipes (200,000 crafts; its CP is normally spent by then); with the standard solver on Cosmic Exploration recipes at lower stats it triggers in 0.4~4.8% of crafts, adding about 700 quality on those. Each time it triggers, one line is written to the log. Off: as before.".Loc(
                 Skills.DelicateSynthesis.NameOfAction());
 
         public static void DrawMainWindow()
         {
-            ImGui.TextWrapped("Here you can change some settings Artisan will use. Some of these can also be toggled during a craft.".Loc());
-            ImGui.TextWrapped("In order to use Artisan's manual highlight, please slot every crafting action you have unlocked to a visible hotbar.".Loc());
+            ImGui.TextUnformatted("Settings".Loc());
+            if (TcUi.InfoMarker())
+            {
+                using var tip = TcUi.BeginTooltip();
+                ImGui.TextUnformatted("Here you can change some settings Artisan will use. Some of these can also be toggled during a craft.".Loc());
+                ImGui.Spacing();
+                ImGui.TextUnformatted("In order to use Artisan's manual highlight, please slot every crafting action you have unlocked to a visible hotbar.".Loc());
+            }
             bool autoEnabled = P.Config.AutoMode;
             bool delayRec = P.Config.DelayRecommendation;
             bool failureCheck = P.Config.DisableFailurePrediction;
@@ -541,7 +567,8 @@ namespace Artisan.UI
 
                 if (ImGui.Checkbox("Finish with ?? when quality is not maxed and it also completes progress".Loc(Skills.DelicateSynthesis.NameOfAction()), ref P.Config.DelicateSynthesisFinisher))
                     P.Config.Save();
-                ImGuiComponents.HelpMarker(DelicateFinisherHelp());
+                if (TcUi.InfoMarker())
+                    TcUi.Tooltip(DelicateFinisherHelp());
 
                 bool requireFoodPot = P.Config.AbortIfNoFoodPot;
                 if (ImGui.Checkbox("Enforce Consumables".Loc(), ref requireFoodPot))
@@ -723,7 +750,8 @@ namespace Artisan.UI
                     P.Config.UseTricksExcellent = useTricksExcellent;
                     P.Config.Save();
                 }
-                ImGuiComponents.HelpMarker("These 2 options allow you to make ?? a priority when condition is ?? or ??.\n\nThis will replace ?? & ?? usage.\n\n?? will still be used before learning these or under certain circumstances regardless of settings.".Loc(Skills.TricksOfTrade.NameOfAction(), LuminaSheets.AddonSheet[227].Text.ToString(), LuminaSheets.AddonSheet[228].Text.ToString(), Skills.PreciseTouch.NameOfAction(), Skills.IntensiveSynthesis.NameOfAction(), Skills.TricksOfTrade.NameOfAction()));
+                if (TcUi.InfoMarker())
+                    TcUi.Tooltip("These 2 options allow you to make ?? a priority when condition is ?? or ??.\n\nThis will replace ?? & ?? usage.\n\n?? will still be used before learning these or under certain circumstances regardless of settings.".Loc(Skills.TricksOfTrade.NameOfAction(), LuminaSheets.AddonSheet[227].Text.ToString(), LuminaSheets.AddonSheet[228].Text.ToString(), Skills.PreciseTouch.NameOfAction(), Skills.IntensiveSynthesis.NameOfAction(), Skills.TricksOfTrade.NameOfAction()));
                 if (ImGui.Checkbox("Use Specialist Actions".Loc(), ref useSpecialist))
                 {
                     P.Config.UseSpecialist = useSpecialist;
@@ -771,7 +799,8 @@ namespace Artisan.UI
 
                 ImGui.TextWrapped("?? - Max ?? stacks".Loc(Skills.PreparatoryTouch.NameOfAction(), Buffs.InnerQuiet.NameOfBuff()));
                 ImGui.SameLine();
-                ImGuiComponents.HelpMarker("Will only use ?? up to the number of ?? stacks. This is useful to tweak conservation of CP.".Loc(Skills.PreparatoryTouch.NameOfAction(), Buffs.InnerQuiet.NameOfBuff()));
+                if (TcUi.InfoMarker())
+                    TcUi.Tooltip("Will only use ?? up to the number of ?? stacks. This is useful to tweak conservation of CP.".Loc(Skills.PreparatoryTouch.NameOfAction(), Buffs.InnerQuiet.NameOfBuff()));
                 ImGui.SliderInt($"###MaxIQStacksPrepTouch", ref P.Config.MaxIQPrepTouch, 0, 10);
                 if (ImGui.IsItemDeactivatedAfterEdit())
                     P.Config.Save();

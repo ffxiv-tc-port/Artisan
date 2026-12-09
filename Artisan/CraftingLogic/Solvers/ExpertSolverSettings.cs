@@ -7,6 +7,7 @@ using ECommons.ImGuiMethods;
 using ECommons.LanguageHelpers;
 using Dalamud.Bindings.ImGui;
 using System;
+using TcUiKit;
 using static Artisan.RawInformation.AddonExtensions;
 
 namespace Artisan.CraftingLogic.Solvers;
@@ -112,8 +113,9 @@ public class ExpertSolverSettings
         //    ⇒ 33 個選項裡真正需要使用者做的決定只有這一個,其餘是微調。
         ImGui.TextWrapped("多數人只需要下面這一個選項,其餘都收在「進階」裡。");
         changed |= ImGui.Checkbox("Adaptively switch to finishing progress first when the craft would otherwise be lost".Loc(), ref AdaptiveProgressPriority);
-        ImGuiComponents.HelpMarker("Before each action, simulate the rest of the craft both ways - as configured, and with \"Finish progress before starting quality\" turned on - and take whichever is expected to produce more. Costs a little CPU per action and only applies to expert recipes.".Loc());
-        ImGui.TextWrapped("離線量測(8 種宇宙專家配方,以你目前的能力值):開啟後期望品質 73 → 90、做出來率 78% → 99%。");
+        if (TcUi.InfoMarker())
+            RuleTip("Before each action, simulate the rest of the craft both ways - as configured, and with \"Finish progress before starting quality\" turned on - and take whichever is expected to produce more. Costs a little CPU per action and only applies to expert recipes.".Loc(),
+                "離線量測(8 種宇宙專家配方,以你目前的能力值):開啟後期望品質 73 → 90、做出來率 78% → 99%。");
         ImGui.Separator();
 
         ImGui.Indent();
@@ -153,7 +155,8 @@ public class ExpertSolverSettings
             changed |= ImGui.Checkbox("Consider ?? ?? ?? a good move for building ?? stacks (85% success, 10 ??)".Loc(Condition.Centered.ToLocalizedString(), ConditionString, Skills.HastyTouch.NameOfAction(), Buffs.InnerQuiet.NameOfBuff(), DurabilityString), ref MidAllowCenteredHasty);
             changed |= ImGui.Checkbox("Consider ?? ?? ?? a good move for building ?? stacks (50% success, 5 ??)".Loc(Condition.Sturdy.ToLocalizedString(), ConditionString, Skills.HastyTouch.NameOfAction(), Buffs.InnerQuiet.NameOfBuff(), DurabilityString), ref MidAllowSturdyHasty);
             changed |= ImGui.Checkbox("While building ?? stacks, use ?? right after a successful ?? (??) instead of ?? or a non-?? ?? / ??".Loc(Buffs.InnerQuiet.NameOfBuff(), Skills.DaringTouch.NameOfAction(), Skills.HastyTouch.NameOfAction(), Buffs.Expedience.NameOfBuff(), Skills.PrudentTouch.NameOfAction(), Condition.Pliant.ToLocalizedString(), Skills.Manipulation.NameOfAction(), Skills.MastersMend.NameOfAction()), ref MidDaringAfterHasty);
-            ImGuiComponents.HelpMarker("?? only lasts one action, and the game turns ?? into ?? while it is active (150% efficiency, no CP). Good-condition ??, ??, high-priority progress and half-price repairs on ?? still come first, and it is skipped if ?? (including ?? regeneration) would drop below 11.".Loc(Buffs.Expedience.NameOfBuff(), Skills.HastyTouch.NameOfAction(), Skills.DaringTouch.NameOfAction(), Skills.PreciseTouch.NameOfAction(), Skills.TrainedPerfection.NameOfAction(), Condition.Pliant.ToLocalizedString(), DurabilityString, Skills.Manipulation.NameOfAction()));
+            if (TcUi.InfoMarker())
+                TcUi.Tooltip("?? only lasts one action, and the game turns ?? into ?? while it is active (150% efficiency, no CP). Good-condition ??, ??, high-priority progress and half-price repairs on ?? still come first, and it is skipped if ?? (including ?? regeneration) would drop below 11.".Loc(Buffs.Expedience.NameOfBuff(), Skills.HastyTouch.NameOfAction(), Skills.DaringTouch.NameOfAction(), Skills.PreciseTouch.NameOfAction(), Skills.TrainedPerfection.NameOfAction(), Condition.Pliant.ToLocalizedString(), DurabilityString, Skills.Manipulation.NameOfAction()));
             changed |= ImGui.Checkbox("Consider ?? a good move under ?? ?? + ?? + ??, assuming we have enough ??".Loc(Skills.PreparatoryTouch.NameOfAction(), Condition.Good.ToLocalizedString(), ConditionString, Buffs.Innovation.NameOfBuff(), Buffs.GreatStrides.NameOfBuff(), DurabilityString), ref MidAllowGoodPrep);
             changed |= ImGui.Checkbox("Consider ?? a good move under ?? ?? + ??, assuming we have enough ??".Loc(Skills.PreparatoryTouch.NameOfAction(), Condition.Sturdy.ToLocalizedString(), ConditionString, Buffs.Innovation.NameOfBuff(), DurabilityString), ref MidAllowSturdyPrep);
             changed |= ImGui.Checkbox("Use ?? before ?? + ?? combos".Loc(Skills.GreatStrides.NameOfAction(), Skills.Innovation.NameOfAction(), QualityString), ref MidGSBeforeInno);
@@ -171,36 +174,50 @@ public class ExpertSolverSettings
         changed |= ImGui.Checkbox("On ?? before ?? has 10 stacks, repair at half price first instead of ?? or ??".Loc(Condition.Pliant.ToLocalizedString(), Buffs.InnerQuiet.NameOfBuff(), Skills.RapidSynthesis.NameOfAction(), Skills.TrainedPerfection.NameOfAction()), ref PliantRepairBeforeIQ);
         changed |= ImGui.Checkbox("On ?? after ?? has 10 stacks, ?? / ?? keep CP for one fewer half-combo afterwards".Loc(Condition.Pliant.ToLocalizedString(), Buffs.InnerQuiet.NameOfBuff(), Skills.Manipulation.NameOfAction(), Skills.MastersMend.NameOfAction()), ref PliantRepairLowerCPReserve);
         changed |= ImGui.Checkbox("Use ?? while ?? is active, so the boosted synthesis costs no ??".Loc(Skills.TrainedPerfection.NameOfAction(), Skills.MuscleMemory.NameOfAction(), DurabilityString), ref MuMeTrainedPerfection);
-        ImGuiComponents.HelpMarker("Recipes with required quality still keep ?? for ?? if that required-quality option is on.".Loc(Skills.TrainedPerfection.NameOfAction(), Skills.PreparatoryTouch.NameOfAction()));
+        if (TcUi.InfoMarker())
+            TcUi.Tooltip("Recipes with required quality still keep ?? for ?? if that required-quality option is on.".Loc(Skills.TrainedPerfection.NameOfAction(), Skills.PreparatoryTouch.NameOfAction()));
         changed |= ImGui.Checkbox("Specialist: use ?? before a touch on ?? / ?? when ?? is not active".Loc(Skills.QuickInnovation.NameOfAction(), Condition.Good.ToLocalizedString(), Condition.Excellent.ToLocalizedString(), Buffs.Innovation.NameOfBuff()), ref QuickInnovationOnGood);
         changed |= ImGui.Checkbox("Finishing ??: use ?? when ?? would run out before ?? is done and CP allows".Loc(ProgressString, Skills.MastersMend.NameOfAction(), DurabilityString, ProgressString), ref FinishRepairDurability);
         changed |= ImGui.Checkbox("Too little CP for another touch under ?? / ??: on ??, use ?? right away instead of ??".Loc(Buffs.GreatStrides.NameOfBuff(), Buffs.Innovation.NameOfBuff(), Condition.Good.ToLocalizedString(), Skills.ByregotsBlessing.NameOfAction(), Skills.TricksOfTrade.NameOfAction()), ref GoodByregotWhenShortCP);
-        ImGuiComponents.HelpMarker("Applies when ?? is active, or when only ?? is active and the CP from ?? still would not cover ?? + ??. Otherwise ?? is used as before. Offline measurement: final items slightly higher quality and a little faster; no recipe got worse.".Loc(
+        if (TcUi.InfoMarker())
+            TcUi.Tooltip("Applies when ?? is active, or when only ?? is active and the CP from ?? still would not cover ?? + ??. Otherwise ?? is used as before. Offline measurement: final items slightly higher quality and a little faster; no recipe got worse.".Loc(
             Buffs.GreatStrides.NameOfBuff(), Buffs.Innovation.NameOfBuff(), Skills.TricksOfTrade.NameOfAction(), Skills.GreatStrides.NameOfAction(), Skills.ByregotsBlessing.NameOfAction(), Skills.TricksOfTrade.NameOfAction()));
         changed |= ImGui.Checkbox("Expert recipes: five small condition-based adjustments (see help)".Loc(), ref ConditionTweaks);
-        ImGuiComponents.HelpMarker("1) Recipes that never roll ??: repair only when durability (counting ??) is 15 or less, instead of at full price on every step.\n2) While building ?? stacks on large recipes, use ?? (no CP) instead of ?? when durability allows.\n3) Use Material Miracle only on ?? / ?? / ?? steps, so it does not reroll a better condition.\n4) During ?? with steps to spare, on ?? use ?? instead of ??.\n5) When ?? is being held for ??, a ?? step goes to a touch first.\nRules 2, 4 and 5 only apply to large recipes (quality target large relative to your CP). Offline measurement: more gold stars on two-step Cosmic Exploration missions and more full-quality final items; no recipe got worse. Off: as before.".Loc(
+        if (TcUi.InfoMarker())
+            TcUi.Tooltip("1) Recipes that never roll ??: repair only when durability (counting ??) is 15 or less, instead of at full price on every step.\n2) While building ?? stacks on large recipes, use ?? (no CP) instead of ?? when durability allows.\n3) Use Material Miracle only on ?? / ?? / ?? steps, so it does not reroll a better condition.\n4) During ?? with steps to spare, on ?? use ?? instead of ??.\n5) When ?? is being held for ??, a ?? step goes to a touch first.\nRules 2, 4 and 5 only apply to large recipes (quality target large relative to your CP). Offline measurement: more gold stars on two-step Cosmic Exploration missions and more full-quality final items; no recipe got worse. Off: as before.".Loc(
             Condition.Pliant.ToLocalizedString(), Skills.Manipulation.NameOfAction(),
             Buffs.InnerQuiet.NameOfBuff(), Skills.HastyTouch.NameOfAction(), Skills.PrudentTouch.NameOfAction(),
             Condition.Normal.ToLocalizedString(), Condition.GoodOmen.ToLocalizedString(), Condition.Poor.ToLocalizedString(),
             Skills.MuscleMemory.NameOfAction(), Condition.Good.ToLocalizedString(), Skills.TricksOfTrade.NameOfAction(), Skills.IntensiveSynthesis.NameOfAction(),
             Skills.TrainedPerfection.NameOfAction(), Skills.PreparatoryTouch.NameOfAction(), Condition.Good.ToLocalizedString()));
-        changed |= ImGui.Checkbox("Very low durability without ?? before ?? has 10 stacks: on ??, use ?? / ?? (3 durability) instead of ??".Loc(
-            Skills.Manipulation.NameOfAction(), Buffs.InnerQuiet.NameOfBuff(), Condition.Sturdy.ToLocalizedString(), Skills.PrudentTouch.NameOfAction(), Skills.PrudentSynthesis.NameOfAction(), Skills.Observe.NameOfAction()), ref LowDurabilitySturdyPrudent);
-        ImGuiComponents.HelpMarker("The repair that follows usually restores durability to full anyway, so the 3 durability is free. Offline measurement: success rate unchanged, 0.2~1.5 fewer steps per craft.".Loc());
-        changed |= ImGui.Checkbox("Very low durability without ?? before ?? has 10 stacks: stop using ?? to wait for ??; on ?? use ??, otherwise repair at full price right away".Loc(
-            Skills.Manipulation.NameOfAction(), Buffs.InnerQuiet.NameOfBuff(), Skills.Observe.NameOfAction(), Condition.Pliant.ToLocalizedString(), Condition.Primed.ToLocalizedString(), Skills.Manipulation.NameOfAction()), ref LowDurabilityNoIdleObserve);
-        ImGuiComponents.HelpMarker("Saves 2~13 steps per craft, but full-price repairs cost more CP than waiting: in offline measurement the success rate of required-quality Cosmic Exploration recipes dropped by 0.3~3 points, and by up to 9 points on the hardest one. Off by default; turn on only if time matters more than success.".Loc());
-        changed |= ImGui.Checkbox("Durability too low even for ?? without ?? before ?? has 10 stacks: stop using ?? to wait for ??; on ?? use ??, otherwise repair at full price right away".Loc(
-            Skills.PrudentTouch.NameOfAction(), Skills.Manipulation.NameOfAction(), Buffs.InnerQuiet.NameOfBuff(), Skills.Observe.NameOfAction(), Condition.Pliant.ToLocalizedString(), Condition.Primed.ToLocalizedString(), Skills.Manipulation.NameOfAction()), ref LowDurabilityStuckRepair);
-        ImGuiComponents.HelpMarker(LowDurabilityStuckRepairHelp());
-        changed |= ImGui.Checkbox("Specialist: keep ?? until ?? has 3 stacks (unless it finishes ??); at 10 stacks use it instead of ?? on ??".Loc(
-            Skills.QuickInnovation.NameOfAction(), Buffs.InnerQuiet.NameOfBuff(), QualityString, Skills.TricksOfTrade.NameOfAction(), Condition.Good.ToLocalizedString()), ref QuickInnovationWaitForIQ);
-        ImGuiComponents.HelpMarker("At low stacks it adds little quality. Offline measurement: success rate unchanged or slightly higher, 0.2~0.4 fewer steps per craft. Off: as before.".Loc());
+        changed |= ImGui.Checkbox("Very low durability: on ??, use ?? / ??###LowDurabilitySturdyPrudent".Loc(
+            Condition.Sturdy.ToLocalizedString(), Skills.PrudentTouch.NameOfAction(), Skills.PrudentSynthesis.NameOfAction()), ref LowDurabilitySturdyPrudent);
+        if (TcUi.InfoMarker())
+            RuleTip("Very low durability without ?? before ?? has 10 stacks: on ??, use ?? / ?? (3 durability) instead of ??".Loc(
+            Skills.Manipulation.NameOfAction(), Buffs.InnerQuiet.NameOfBuff(), Condition.Sturdy.ToLocalizedString(), Skills.PrudentTouch.NameOfAction(), Skills.PrudentSynthesis.NameOfAction(), Skills.Observe.NameOfAction()),
+                "The repair that follows usually restores durability to full anyway, so the 3 durability is free. Offline measurement: success rate unchanged, 0.2~1.5 fewer steps per craft.".Loc());
+        changed |= ImGui.Checkbox("Very low durability: stop waiting for ??###LowDurabilityNoIdleObserve".Loc(Condition.Pliant.ToLocalizedString()), ref LowDurabilityNoIdleObserve);
+        if (TcUi.InfoMarker())
+            RuleTip("Very low durability without ?? before ?? has 10 stacks: stop using ?? to wait for ??; on ?? use ??, otherwise repair at full price right away".Loc(
+            Skills.Manipulation.NameOfAction(), Buffs.InnerQuiet.NameOfBuff(), Skills.Observe.NameOfAction(), Condition.Pliant.ToLocalizedString(), Condition.Primed.ToLocalizedString(), Skills.Manipulation.NameOfAction()),
+                "Saves 2~13 steps per craft, but full-price repairs cost more CP than waiting: in offline measurement the success rate of required-quality Cosmic Exploration recipes dropped by 0.3~3 points, and by up to 9 points on the hardest one. Off by default; turn on only if time matters more than success.".Loc());
+        changed |= ImGui.Checkbox("Durability too low for ??: stop waiting for ??###LowDurabilityStuckRepair".Loc(Skills.PrudentTouch.NameOfAction(), Condition.Pliant.ToLocalizedString()), ref LowDurabilityStuckRepair);
+        if (TcUi.InfoMarker())
+            RuleTip("Durability too low even for ?? without ?? before ?? has 10 stacks: stop using ?? to wait for ??; on ?? use ??, otherwise repair at full price right away".Loc(
+            Skills.PrudentTouch.NameOfAction(), Skills.Manipulation.NameOfAction(), Buffs.InnerQuiet.NameOfBuff(), Skills.Observe.NameOfAction(), Condition.Pliant.ToLocalizedString(), Condition.Primed.ToLocalizedString(), Skills.Manipulation.NameOfAction()),
+                LowDurabilityStuckRepairHelp());
+        changed |= ImGui.Checkbox("Specialist: hold ?? until ?? has 3 stacks###QuickInnovationWaitForIQ".Loc(Skills.QuickInnovation.NameOfAction(), Buffs.InnerQuiet.NameOfBuff()), ref QuickInnovationWaitForIQ);
+        if (TcUi.InfoMarker())
+            RuleTip("Specialist: keep ?? until ?? has 3 stacks (unless it finishes ??); at 10 stacks use it instead of ?? on ??".Loc(
+            Skills.QuickInnovation.NameOfAction(), Buffs.InnerQuiet.NameOfBuff(), QualityString, Skills.TricksOfTrade.NameOfAction(), Condition.Good.ToLocalizedString()),
+                "At low stacks it adds little quality. Offline measurement: success rate unchanged or slightly higher, 0.2~0.4 fewer steps per craft. Off: as before.".Loc());
         changed |= ImGui.Checkbox("Expert recipes: make better use of conditions (four rules, see help)".Loc(), ref ConditionTweaks2);
-        ImGuiComponents.HelpMarker(ConditionTweaks2Help());
+        if (TcUi.InfoMarker())
+            TcUi.Tooltip(ConditionTweaks2Help());
         changed |= ImGui.Checkbox("Recipes with required quality: while building ?? stacks, use ?? instead of ?? even at low durability".Loc(
             Buffs.InnerQuiet.NameOfBuff(), Skills.HastyTouch.NameOfAction(), Skills.PrudentTouch.NameOfAction()), ref RequiredQualityHastyLowDurability);
-        ImGuiComponents.HelpMarker("Rule 2 of the five condition-based adjustments uses ?? instead of ?? only if durability (counting ?? repair) stays above 10 afterwards. On recipes with required quality it is used as long as durability stays above 0, and low durability more often waits for ?? to repair. Needs the five condition-based adjustments on. Offline measurement (required-quality Cosmic Exploration recipes): success +0.6 points non-specialist, +0.1 specialist, about 2 more steps per craft (about 4~5 seconds); no change while \"??\" is on; other recipes unchanged. Off: as before.".Loc(
+        if (TcUi.InfoMarker())
+            TcUi.Tooltip("Rule 2 of the five condition-based adjustments uses ?? instead of ?? only if durability (counting ?? repair) stays above 10 afterwards. On recipes with required quality it is used as long as durability stays above 0, and low durability more often waits for ?? to repair. Needs the five condition-based adjustments on. Offline measurement (required-quality Cosmic Exploration recipes): success +0.6 points non-specialist, +0.1 specialist, about 2 more steps per craft (about 4~5 seconds); no change while \"??\" is on; other recipes unchanged. Off: as before.".Loc(
             Skills.HastyTouch.NameOfAction(), Skills.PrudentTouch.NameOfAction(), Skills.Manipulation.NameOfAction(), Condition.Pliant.ToLocalizedString(),
             "Allow ?? during unfavourable ?? without buffs".Loc(Skills.Observe.NameOfAction(), ConditionString)));
         changed |= ImGui.Checkbox("Recipes where CP cannot max out ??: use ?? while building ?? stacks".Loc(QualityString, Skills.Innovation.NameOfAction(), Buffs.InnerQuiet.NameOfBuff()), ref InnovationWhileBuildingIQ);
@@ -212,29 +229,51 @@ public class ExpertSolverSettings
         changed |= ImGui.Checkbox("Finisher: use ?? to try baiting ?? ?? for ??".Loc(Skills.CarefulObservation.NameOfAction(), Condition.Good.ToLocalizedString(), ConditionString, Skills.ByregotsBlessing.NameOfAction()), ref FinisherBaitGoodByregot);
         changed |= ImGui.Checkbox("Emergency: use ?? to try baiting ?? ?? for ?? if really low on CP".Loc(Skills.CarefulObservation.NameOfAction(), Condition.Good.ToLocalizedString(), ConditionString, Skills.TricksOfTrade.NameOfAction()), ref EmergencyCPBaitGood);
         changed |= ImGui.Checkbox("Use Material Miracle in Cosmic Exploration".Loc(), ref UseMaterialMiracle);
-        changed |= ImGui.Checkbox("Two-step Cosmic Exploration missions: save the last Material Miracle for the final item instead of the intermediate".Loc(), ref SaveMaterialMiracleForFinal);
-        ImGuiComponents.HelpMarker("For missions that craft an intermediate and then the final item from it. The intermediate rarely misses full quality even without it, while the final item's quality decides the score (or must also be full). Offline measurement: more gold stars and fewer crafts per mission.".Loc());
-        changed |= ImGui.Checkbox("Two-step Cosmic Exploration missions: craft the intermediate with a fixed Raphael plan that backloads progress".Loc(), ref RequiredQualityIntermediatePlan);
-        ImGuiComponents.HelpMarker("Before the intermediate (required quality) starts, Raphael solves it once with your current stats and progress backloaded. If that plan reaches the required quality with every step on Normal, it is played step by step (steps that can't be used are skipped) and Material Miracle is not used on it. Otherwise, or if the solve isn't ready in time, the Expert Recipe Solver crafts it as before and says why in chat (once per recipe, stats and reason).".Loc());
-        changed |= ImGui.Checkbox("Two-step Cosmic Exploration missions: if that plan falls a little short of the required quality, still use it and adjust on ??".Loc(Condition.Good.ToLocalizedString()), ref RequiredQualityPlanAdaptOnGood);
-        ImGuiComponents.HelpMarker("Only when, with every step on Normal, the plan is short by no more than what ?? adds to its smallest touch. On ??, a touch from the next ?? steps is moved up; if the rest of the plan still can't reach the required quality, one of ?? (?? only), ??, ??, ?? or ?? (?? only) is added when the craft can still be finished. Without ?? on a touch the craft can still fail. Offline measurement (an intermediate 12 short): clearly more successes than the Expert Recipe Solver. Off: the Expert Recipe Solver crafts it as before.".Loc(
+        changed |= ImGui.Checkbox("Two-step missions: save the last Material Miracle for the final item###SaveMaterialMiracleForFinal".Loc(), ref SaveMaterialMiracleForFinal);
+        if (TcUi.InfoMarker())
+            RuleTip("Two-step Cosmic Exploration missions: save the last Material Miracle for the final item instead of the intermediate".Loc(),
+                "For missions that craft an intermediate and then the final item from it. The intermediate rarely misses full quality even without it, while the final item's quality decides the score (or must also be full). Offline measurement: more gold stars and fewer crafts per mission.".Loc());
+        changed |= ImGui.Checkbox("Two-step missions: craft the intermediate with a fixed Raphael plan###RequiredQualityIntermediatePlan".Loc(), ref RequiredQualityIntermediatePlan);
+        if (TcUi.InfoMarker())
+            RuleTip("Two-step Cosmic Exploration missions: craft the intermediate with a fixed Raphael plan that backloads progress".Loc(),
+                "Before the intermediate (required quality) starts, Raphael solves it once with your current stats and progress backloaded. If that plan reaches the required quality with every step on Normal, it is played step by step (steps that can't be used are skipped) and Material Miracle is not used on it. Otherwise, or if the solve isn't ready in time, the Expert Recipe Solver crafts it as before and says why in chat (once per recipe, stats and reason).".Loc());
+        changed |= ImGui.Checkbox("Two-step missions: use a slightly short plan, adjust on ??###RequiredQualityPlanAdaptOnGood".Loc(Condition.Good.ToLocalizedString()), ref RequiredQualityPlanAdaptOnGood);
+        if (TcUi.InfoMarker())
+            RuleTip("Two-step Cosmic Exploration missions: if that plan falls a little short of the required quality, still use it and adjust on ??".Loc(Condition.Good.ToLocalizedString()),
+                "Only when, with every step on Normal, the plan is short by no more than what ?? adds to its smallest touch. On ??, a touch from the next ?? steps is moved up; if the rest of the plan still can't reach the required quality, one of ?? (?? only), ??, ??, ?? or ?? (?? only) is added when the craft can still be finished. Without ?? on a touch the craft can still fail. Offline measurement (an intermediate 12 short): clearly more successes than the Expert Recipe Solver. Off: the Expert Recipe Solver crafts it as before.".Loc(
             Condition.Good.ToLocalizedString(), Condition.Good.ToLocalizedString(), RequiredQualityPlanSolver.PullAheadWindow, Skills.PreciseTouch.NameOfAction(), Condition.Good.ToLocalizedString(),
             Skills.HastyTouch.NameOfAction(), Skills.PrudentTouch.NameOfAction(), Skills.BasicTouch.NameOfAction(), Skills.TricksOfTrade.NameOfAction(), Condition.Good.ToLocalizedString(), Condition.Good.ToLocalizedString()));
-        changed |= ImGui.Checkbox("Two-step Cosmic Exploration missions: if the backloaded plan falls short of the required quality, first try a Raphael plan that doesn't backload progress".Loc(), ref RequiredQualityPlanTryNoBackload);
-        ImGuiComponents.HelpMarker("Raphael solves once more without backloading progress (another 10 seconds or so before the first craft with these stats; both solves together still wait at most ?? seconds). That plan is played step by step only if, with every step on Normal, it reaches the required quality, it can't finish early on ?? before its last quality step, and the ?? and ?? it uses can be used right now (enough Crafter's Delineations). Otherwise the two options above apply as before. Offline measurement (specialist, required quality 18900): 100% success in 30 steps, versus about 99% in 49 steps for the Expert Recipe Solver. Off: as before.".Loc(
+        changed |= ImGui.Checkbox("Two-step missions: if short, try a plan without backloaded progress###RequiredQualityPlanTryNoBackload".Loc(), ref RequiredQualityPlanTryNoBackload);
+        if (TcUi.InfoMarker())
+            RuleTip("Two-step Cosmic Exploration missions: if the backloaded plan falls short of the required quality, first try a Raphael plan that doesn't backload progress".Loc(),
+                "Raphael solves once more without backloading progress (another 10 seconds or so before the first craft with these stats; both solves together still wait at most ?? seconds). That plan is played step by step only if, with every step on Normal, it reaches the required quality, it can't finish early on ?? before its last quality step, and the ?? and ?? it uses can be used right now (enough Crafter's Delineations). Otherwise the two options above apply as before. Offline measurement (specialist, required quality 18900): 100% success in 30 steps, versus about 99% in 49 steps for the Expert Recipe Solver. Off: as before.".Loc(
             (int)RequiredQualityPlan.WaitLimit.TotalSeconds, Condition.Malleable.ToLocalizedString(), Skills.HeartAndSoul.NameOfAction(), Skills.QuickInnovation.NameOfAction()));
-        changed |= ImGui.Checkbox("Two-step Cosmic Exploration missions: when another plugin (ICE) sends a quality target for the second final item, craft to that target".Loc(), ref MissionFinalQualityTarget);
-        ImGuiComponents.HelpMarker("Only for the final item, only without Material Miracle charges left, and only while the Expert Recipe Solver would craft it. If the fixed Raphael plan (progress backloaded, best quality) reaches the target with every step on Normal, that plan is played and adjusted on ??; otherwise the Expert Recipe Solver aims at the target instead of full quality. The target lives only in memory and is cleared when the mission ends. Off: the final item is always crafted for full quality as before.".Loc(Condition.Good.ToLocalizedString()));
-        changed |= ImGui.Checkbox("Cosmic Exploration expert recipes: use a fixed Raphael plan when it reaches full quality with every step on Normal".Loc(), ref CosmicExpertFixedMacro);
-        ImGuiComponents.HelpMarker("Not for the required-quality intermediate of two-step missions, nor when another plugin (ICE) sent a quality target. Before the craft starts, Raphael solves once with your current stats and progress backloaded; if that plan reaches the maximum quality with every step on Normal, it is played step by step (Material Miracle is not used) and adjusted on ?? if quality falls short. Recipes whose plan can't reach the maximum quality with every step on Normal (for example the final item of two-step missions) are crafted by the Expert Recipe Solver as before; this is only written to the log. If the solve fails or isn't ready in time, the Expert Recipe Solver crafts it and says why in chat (once per recipe, stats and reason). Off: the Expert Recipe Solver as before.".Loc(Condition.Good.ToLocalizedString()));
-        changed |= ImGui.Checkbox("Two-step Cosmic Exploration missions: use the mission-chain solver settings for the intermediate and the final item".Loc(), ref MissionChainSettings);
-        ImGuiComponents.HelpMarker(MissionChainHelp());
+        changed |= ImGui.Checkbox("Two-step missions: craft to the quality target from another plugin (ICE)###MissionFinalQualityTarget".Loc(), ref MissionFinalQualityTarget);
+        if (TcUi.InfoMarker())
+            RuleTip("Two-step Cosmic Exploration missions: when another plugin (ICE) sends a quality target for the second final item, craft to that target".Loc(),
+                "Only for the final item, only without Material Miracle charges left, and only while the Expert Recipe Solver would craft it. If the fixed Raphael plan (progress backloaded, best quality) reaches the target with every step on Normal, that plan is played and adjusted on ??; otherwise the Expert Recipe Solver aims at the target instead of full quality. The target lives only in memory and is cleared when the mission ends. Off: the final item is always crafted for full quality as before.".Loc(Condition.Good.ToLocalizedString()));
+        changed |= ImGui.Checkbox("Cosmic Exploration expert recipes: fixed Raphael plan when it reaches full quality###CosmicExpertFixedMacro".Loc(), ref CosmicExpertFixedMacro);
+        if (TcUi.InfoMarker())
+            RuleTip("Cosmic Exploration expert recipes: use a fixed Raphael plan when it reaches full quality with every step on Normal".Loc(),
+                "Not for the required-quality intermediate of two-step missions, nor when another plugin (ICE) sent a quality target. Before the craft starts, Raphael solves once with your current stats and progress backloaded; if that plan reaches the maximum quality with every step on Normal, it is played step by step (Material Miracle is not used) and adjusted on ?? if quality falls short. Recipes whose plan can't reach the maximum quality with every step on Normal (for example the final item of two-step missions) are crafted by the Expert Recipe Solver as before; this is only written to the log. If the solve fails or isn't ready in time, the Expert Recipe Solver crafts it and says why in chat (once per recipe, stats and reason). Off: the Expert Recipe Solver as before.".Loc(Condition.Good.ToLocalizedString()));
+        changed |= ImGui.Checkbox("Two-step missions: mission-chain solver settings###MissionChainSettings".Loc(), ref MissionChainSettings);
+        if (TcUi.InfoMarker())
+            RuleTip("Two-step Cosmic Exploration missions: use the mission-chain solver settings for the intermediate and the final item".Loc(), MissionChainHelp());
         if (ImGuiEx.ButtonCtrl("Reset Expert Solver Settings To Default".Loc()))
         {
             P.Config.ExpertSolverConfig = new();
             changed |= true;
         }
         return changed;
+    }
+
+    // 勾選框只放短標籤：完整規則句與原本的說明合在同一個說明圖示裡，只在滑鼠指著時才組字串。
+    private static void RuleTip(string rule, string help)
+    {
+        using var tip = TcUi.BeginTooltip();
+        ImGui.TextUnformatted(rule);
+        ImGui.Spacing();
+        ImGui.TextUnformatted(help);
     }
 
     private static string ConditionTweaks2Help()

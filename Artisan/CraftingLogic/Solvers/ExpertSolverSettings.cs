@@ -123,9 +123,13 @@ public class ExpertSolverSettings
         {
             changed |= ImGui.Checkbox("Use ?? instead of ?? for the opener".Loc(Skills.Reflect.NameOfAction(), Skills.MuscleMemory.NameOfAction()), ref UseReflectOpener);
             changed |= ImGui.Checkbox("Also use ?? when ?? plus one buffed ?? would already finish ??".Loc(Skills.Reflect.NameOfAction(), Skills.MuscleMemory.NameOfAction(), Skills.RapidSynthesis.NameOfAction(), ProgressString), ref ReflectOpenerLowProgress);
-            changed |= ImGui.Checkbox("Allow spending ?? on ?? (400%) rather than ?? (500%) if ?? ??".Loc(Skills.MuscleMemory.NameOfAction(), Skills.IntensiveSynthesis.NameOfAction(), Skills.RapidSynthesis.NameOfAction(), Condition.Good.ToLocalizedString(), ConditionString), ref MuMeIntensiveGood);
+            changed |= ImGui.Checkbox("On ?? ??: ?? on ?? instead of ??###MuMeIntensiveGood".Loc(Condition.Good.ToLocalizedString(), ConditionString, Skills.MuscleMemory.NameOfAction(), Skills.IntensiveSynthesis.NameOfAction(), Skills.RapidSynthesis.NameOfAction()), ref MuMeIntensiveGood);
+            if (TcUi.InfoMarker())
+                TcUi.Tooltip("Allow spending ?? on ?? (400%) rather than ?? (500%) if ?? ??".Loc(Skills.MuscleMemory.NameOfAction(), Skills.IntensiveSynthesis.NameOfAction(), Skills.RapidSynthesis.NameOfAction(), Condition.Good.ToLocalizedString(), ConditionString));
             changed |= ImGui.Checkbox("If ?? ?? during ??, use ?? + ??".Loc(Condition.Malleable.ToLocalizedString(), ConditionString, Skills.MuscleMemory.NameOfAction(), Skills.HeartAndSoul.NameOfAction(), Skills.IntensiveSynthesis.NameOfAction()), ref MuMeIntensiveMalleable);
-            changed |= ImGui.Checkbox("If at last step of ?? and not ?? ??, use ?? (forcing via ?? if necessary)".Loc(Skills.MuscleMemory.NameOfAction(), Condition.Centered.ToLocalizedString(), ConditionString, Skills.IntensiveSynthesis.NameOfAction(), Skills.HeartAndSoul.NameOfAction()), ref MuMeIntensiveLastResort);
+            changed |= ImGui.Checkbox("Last step of ??: use ??###MuMeIntensiveLastResort".Loc(Skills.MuscleMemory.NameOfAction(), Skills.IntensiveSynthesis.NameOfAction()), ref MuMeIntensiveLastResort);
+            if (TcUi.InfoMarker())
+                TcUi.Tooltip("If at last step of ?? and not ?? ??, use ?? (forcing via ?? if necessary)".Loc(Skills.MuscleMemory.NameOfAction(), Condition.Centered.ToLocalizedString(), ConditionString, Skills.IntensiveSynthesis.NameOfAction(), Skills.HeartAndSoul.NameOfAction()));
             changed |= ImGui.Checkbox("Use ?? on ?? ??, if ?? is already active".Loc(Skills.Manipulation.NameOfAction(), Condition.Primed.ToLocalizedString(), ConditionString, Skills.Veneration.NameOfAction()), ref MuMePrimedManip);
             changed |= ImGui.Checkbox("?? during unfavourable ?? instead of spending ?? on ??".Loc(Skills.Observe.NameOfAction(), ConditionString, DurabilityString, Skills.RapidSynthesis.NameOfAction()), ref MuMeAllowObserve);
             ImGui.Text(SharedText.AllowOnlyIfStepsRemain.Loc(Skills.Manipulation.NameOfAction(), Skills.MuscleMemory.NameOfAction()));
@@ -140,36 +144,58 @@ public class ExpertSolverSettings
             ImGui.Text("Minimum ?? stacks to spend ?? on ?? (10 to disable)".Loc(Buffs.InnerQuiet.NameOfBuff(), Skills.HeartAndSoul.NameOfAction(), Skills.PreciseTouch.NameOfAction()));
             ImGui.PushItemWidth(250);
             changed |= ImGui.SliderInt($"###MidMinIQForHSPrecise", ref MidMinIQForHSPrecise, 0, 10);
-            changed |= ImGui.Checkbox("On low ??, prefer ?? over non-?? ?? before ?? has 10 stacks".Loc(DurabilityString, Skills.Observe.NameOfAction(), Condition.Pliant.ToLocalizedString(), Skills.Manipulation.NameOfAction(), Buffs.InnerQuiet.NameOfBuff()), ref MidBaitPliantWithObservePreQuality);
-            changed |= ImGui.Checkbox("On low ??, prefer ?? over non-?? ?? / ??+?? after ?? has 10 stacks".Loc(DurabilityString, Skills.Observe.NameOfAction(), Condition.Pliant.ToLocalizedString(), Skills.Manipulation.NameOfAction(), Skills.Innovation.NameOfAction(), Skills.TrainedFinesse.NameOfAction(), Buffs.InnerQuiet.NameOfBuff()), ref MidBaitPliantWithObserveAfterIQ);
+            changed |= ImGui.Checkbox("Low ?? before 10 ??: prefer ?? over ??###MidBaitPliantWithObservePreQuality".Loc(DurabilityString, Buffs.InnerQuiet.NameOfBuff(), Skills.Observe.NameOfAction(), Skills.Manipulation.NameOfAction()), ref MidBaitPliantWithObservePreQuality);
+            if (TcUi.InfoMarker())
+                TcUi.Tooltip("On low ??, prefer ?? over non-?? ?? before ?? has 10 stacks".Loc(DurabilityString, Skills.Observe.NameOfAction(), Condition.Pliant.ToLocalizedString(), Skills.Manipulation.NameOfAction(), Buffs.InnerQuiet.NameOfBuff()));
+            changed |= ImGui.Checkbox("Low ?? after 10 ??: prefer ?? over ??###MidBaitPliantWithObserveAfterIQ".Loc(DurabilityString, Buffs.InnerQuiet.NameOfBuff(), Skills.Observe.NameOfAction(), Skills.Manipulation.NameOfAction()), ref MidBaitPliantWithObserveAfterIQ);
+            if (TcUi.InfoMarker())
+                TcUi.Tooltip("On low ??, prefer ?? over non-?? ?? / ??+?? after ?? has 10 stacks".Loc(DurabilityString, Skills.Observe.NameOfAction(), Condition.Pliant.ToLocalizedString(), Skills.Manipulation.NameOfAction(), Skills.Innovation.NameOfAction(), Skills.TrainedFinesse.NameOfAction(), Buffs.InnerQuiet.NameOfBuff()));
             changed |= ImGui.Checkbox("Use ?? on ?? ?? before ?? has 10 stacks".Loc(Skills.Manipulation.NameOfAction(), Condition.Primed.ToLocalizedString(), ConditionString, Buffs.InnerQuiet.NameOfBuff()), ref MidPrimedManipPreQuality);
-            changed |= ImGui.Checkbox("Use ?? on ?? ?? after ?? has 10 stacks, if enough CP is available to utilize ?? well".Loc(Skills.Manipulation.NameOfAction(), Condition.Primed.ToLocalizedString(), ConditionString, Buffs.InnerQuiet.NameOfBuff(), DurabilityString), ref MidPrimedManipAfterIQ);
+            changed |= ImGui.Checkbox("?? on ?? ?? after 10 ?? (CP permitting)###MidPrimedManipAfterIQ".Loc(Skills.Manipulation.NameOfAction(), Condition.Primed.ToLocalizedString(), ConditionString, Buffs.InnerQuiet.NameOfBuff()), ref MidPrimedManipAfterIQ);
+            if (TcUi.InfoMarker())
+                TcUi.Tooltip("Use ?? on ?? ?? after ?? has 10 stacks, if enough CP is available to utilize ?? well".Loc(Skills.Manipulation.NameOfAction(), Condition.Primed.ToLocalizedString(), ConditionString, Buffs.InnerQuiet.NameOfBuff(), DurabilityString));
             changed |= ImGui.Checkbox("Allow ?? during unfavourable ?? without buffs".Loc(Skills.Observe.NameOfAction(), ConditionString), ref MidKeepHighDuraUnbuffed);
             changed |= ImGui.Checkbox("Allow ?? during unfavourable ?? under ??".Loc(Skills.Observe.NameOfAction(), ConditionString, Buffs.Veneration.NameOfBuff()), ref MidKeepHighDuraVeneration);
-            changed |= ImGui.Checkbox("Allow ?? if we still have large ?? deficit (more than ?? can complete) on ??".Loc(Skills.Veneration.NameOfAction(), ProgressString, Skills.IntensiveSynthesis.NameOfAction(), Condition.GoodOmen.ToLocalizedString()), ref MidAllowVenerationGoodOmen);
-            changed |= ImGui.Checkbox("Allow ?? if we still have large ?? deficit (more than ?? can complete) after ?? has 10 stacks".Loc(Skills.Veneration.NameOfAction(), ProgressString, Skills.RapidSynthesis.NameOfAction(), Buffs.InnerQuiet.NameOfBuff()), ref MidAllowVenerationAfterIQ);
+            changed |= ImGui.Checkbox("Allow ?? on ?? when far short of ??###MidAllowVenerationGoodOmen".Loc(Skills.Veneration.NameOfAction(), Condition.GoodOmen.ToLocalizedString(), ProgressString), ref MidAllowVenerationGoodOmen);
+            if (TcUi.InfoMarker())
+                TcUi.Tooltip("Allow ?? if we still have large ?? deficit (more than ?? can complete) on ??".Loc(Skills.Veneration.NameOfAction(), ProgressString, Skills.IntensiveSynthesis.NameOfAction(), Condition.GoodOmen.ToLocalizedString()));
+            changed |= ImGui.Checkbox("Allow ?? after 10 ?? when far short of ??###MidAllowVenerationAfterIQ".Loc(Skills.Veneration.NameOfAction(), Buffs.InnerQuiet.NameOfBuff(), ProgressString), ref MidAllowVenerationAfterIQ);
+            if (TcUi.InfoMarker())
+                TcUi.Tooltip("Allow ?? if we still have large ?? deficit (more than ?? can complete) after ?? has 10 stacks".Loc(Skills.Veneration.NameOfAction(), ProgressString, Skills.RapidSynthesis.NameOfAction(), Buffs.InnerQuiet.NameOfBuff()));
             changed |= ImGui.Checkbox("Spend ?? ?? on ?? if we need more ?? without buffs".Loc(Condition.Good.ToLocalizedString(), ConditionString, Skills.IntensiveSynthesis.NameOfAction(), ProgressString), ref MidAllowIntensiveUnbuffed);
             changed |= ImGui.Checkbox("Spend ?? ?? on ?? if we need more ?? under ??".Loc(Condition.Good.ToLocalizedString(), ConditionString, Skills.IntensiveSynthesis.NameOfAction(), ProgressString, Skills.Veneration.NameOfAction()), ref MidAllowIntensiveVeneration);
             changed |= ImGui.Checkbox("Spend ?? ?? on ?? if we need more ?? stacks".Loc(Condition.Good.ToLocalizedString(), ConditionString, Skills.PreciseTouch.NameOfAction(), Buffs.InnerQuiet.NameOfBuff()), ref MidAllowPrecise);
             changed |= ImGui.Checkbox("Consider ?? ?? ?? + ?? a good move for building ?? stacks".Loc(Condition.Sturdy.ToLocalizedString(), ConditionString, Skills.HeartAndSoul.NameOfAction(), Skills.PreciseTouch.NameOfAction(), Buffs.InnerQuiet.NameOfBuff()), ref MidAllowSturdyPreсise);
-            changed |= ImGui.Checkbox("Consider ?? ?? ?? a good move for building ?? stacks (85% success, 10 ??)".Loc(Condition.Centered.ToLocalizedString(), ConditionString, Skills.HastyTouch.NameOfAction(), Buffs.InnerQuiet.NameOfBuff(), DurabilityString), ref MidAllowCenteredHasty);
-            changed |= ImGui.Checkbox("Consider ?? ?? ?? a good move for building ?? stacks (50% success, 5 ??)".Loc(Condition.Sturdy.ToLocalizedString(), ConditionString, Skills.HastyTouch.NameOfAction(), Buffs.InnerQuiet.NameOfBuff(), DurabilityString), ref MidAllowSturdyHasty);
-            changed |= ImGui.Checkbox("While building ?? stacks, use ?? right after a successful ?? (??) instead of ?? or a non-?? ?? / ??".Loc(Buffs.InnerQuiet.NameOfBuff(), Skills.DaringTouch.NameOfAction(), Skills.HastyTouch.NameOfAction(), Buffs.Expedience.NameOfBuff(), Skills.PrudentTouch.NameOfAction(), Condition.Pliant.ToLocalizedString(), Skills.Manipulation.NameOfAction(), Skills.MastersMend.NameOfAction()), ref MidDaringAfterHasty);
+            changed |= ImGui.Checkbox("?? ??: ?? to build ?? (85%, 10 ??)###MidAllowCenteredHasty".Loc(Condition.Centered.ToLocalizedString(), ConditionString, Skills.HastyTouch.NameOfAction(), Buffs.InnerQuiet.NameOfBuff(), DurabilityString), ref MidAllowCenteredHasty);
             if (TcUi.InfoMarker())
-                TcUi.Tooltip("?? only lasts one action, and the game turns ?? into ?? while it is active (150% efficiency, no CP). Good-condition ??, ??, high-priority progress and half-price repairs on ?? still come first, and it is skipped if ?? (including ?? regeneration) would drop below 11.".Loc(Buffs.Expedience.NameOfBuff(), Skills.HastyTouch.NameOfAction(), Skills.DaringTouch.NameOfAction(), Skills.PreciseTouch.NameOfAction(), Skills.TrainedPerfection.NameOfAction(), Condition.Pliant.ToLocalizedString(), DurabilityString, Skills.Manipulation.NameOfAction()));
+                TcUi.Tooltip("Consider ?? ?? ?? a good move for building ?? stacks (85% success, 10 ??)".Loc(Condition.Centered.ToLocalizedString(), ConditionString, Skills.HastyTouch.NameOfAction(), Buffs.InnerQuiet.NameOfBuff(), DurabilityString));
+            changed |= ImGui.Checkbox("?? ??: ?? to build ?? (50%, 5 ??)###MidAllowSturdyHasty".Loc(Condition.Sturdy.ToLocalizedString(), ConditionString, Skills.HastyTouch.NameOfAction(), Buffs.InnerQuiet.NameOfBuff(), DurabilityString), ref MidAllowSturdyHasty);
+            if (TcUi.InfoMarker())
+                TcUi.Tooltip("Consider ?? ?? ?? a good move for building ?? stacks (50% success, 5 ??)".Loc(Condition.Sturdy.ToLocalizedString(), ConditionString, Skills.HastyTouch.NameOfAction(), Buffs.InnerQuiet.NameOfBuff(), DurabilityString));
+            changed |= ImGui.Checkbox("Building ??: ?? right after a successful ??###MidDaringAfterHasty".Loc(Buffs.InnerQuiet.NameOfBuff(), Skills.DaringTouch.NameOfAction(), Skills.HastyTouch.NameOfAction()), ref MidDaringAfterHasty);
+            if (TcUi.InfoMarker())
+                RuleTip("While building ?? stacks, use ?? right after a successful ?? (??) instead of ?? or a non-?? ?? / ??".Loc(Buffs.InnerQuiet.NameOfBuff(), Skills.DaringTouch.NameOfAction(), Skills.HastyTouch.NameOfAction(), Buffs.Expedience.NameOfBuff(), Skills.PrudentTouch.NameOfAction(), Condition.Pliant.ToLocalizedString(), Skills.Manipulation.NameOfAction(), Skills.MastersMend.NameOfAction()),
+                    "?? only lasts one action, and the game turns ?? into ?? while it is active (150% efficiency, no CP). Good-condition ??, ??, high-priority progress and half-price repairs on ?? still come first, and it is skipped if ?? (including ?? regeneration) would drop below 11.".Loc(Buffs.Expedience.NameOfBuff(), Skills.HastyTouch.NameOfAction(), Skills.DaringTouch.NameOfAction(), Skills.PreciseTouch.NameOfAction(), Skills.TrainedPerfection.NameOfAction(), Condition.Pliant.ToLocalizedString(), DurabilityString, Skills.Manipulation.NameOfAction()));
             changed |= ImGui.Checkbox("Consider ?? a good move under ?? ?? + ?? + ??, assuming we have enough ??".Loc(Skills.PreparatoryTouch.NameOfAction(), Condition.Good.ToLocalizedString(), ConditionString, Buffs.Innovation.NameOfBuff(), Buffs.GreatStrides.NameOfBuff(), DurabilityString), ref MidAllowGoodPrep);
             changed |= ImGui.Checkbox("Consider ?? a good move under ?? ?? + ??, assuming we have enough ??".Loc(Skills.PreparatoryTouch.NameOfAction(), Condition.Sturdy.ToLocalizedString(), ConditionString, Buffs.Innovation.NameOfBuff(), DurabilityString), ref MidAllowSturdyPrep);
             changed |= ImGui.Checkbox("Use ?? before ?? + ?? combos".Loc(Skills.GreatStrides.NameOfAction(), Skills.Innovation.NameOfAction(), QualityString), ref MidGSBeforeInno);
             changed |= ImGui.Checkbox("Finish ?? before starting ?? phase".Loc(ProgressString, QualityString), ref MidFinishProgressBeforeQuality);
             changed |= ImGui.Checkbox("When finishing ?? first, spend ?? ?? on ?? instead of ??".Loc(ProgressString, Condition.Good.ToLocalizedString(), ConditionString, Skills.IntensiveSynthesis.NameOfAction(), Skills.RapidSynthesis.NameOfAction()), ref GoodIntensiveWhenProgressFirst);
             changed |= ImGui.Checkbox("Under ?? with ?? active, spend ?? ?? on ?? right away instead of ?? first".Loc(Skills.TrainedPerfection.NameOfAction(), Buffs.Innovation.NameOfBuff(), Condition.Good.ToLocalizedString(), ConditionString, Skills.PreparatoryTouch.NameOfAction(), Skills.GreatStrides.NameOfAction()), ref GoodPrepUnderTrainedPerfection);
-            changed |= ImGui.Checkbox("?? on ?? ?? if we would otherwise use ?? on ?? ??".Loc(Skills.Observe.NameOfAction(), Condition.GoodOmen.ToLocalizedString(), ConditionString, Skills.TricksOfTrade.NameOfAction(), Condition.Good.ToLocalizedString(), ConditionString), ref MidObserveGoodOmenForTricks);
+            changed |= ImGui.Checkbox("?? on ?? instead of ?? on ??###MidObserveGoodOmenForTricks".Loc(Skills.Observe.NameOfAction(), Condition.GoodOmen.ToLocalizedString(), Skills.TricksOfTrade.NameOfAction(), Condition.Good.ToLocalizedString()), ref MidObserveGoodOmenForTricks);
+            if (TcUi.InfoMarker())
+                TcUi.Tooltip("?? on ?? ?? if we would otherwise use ?? on ?? ??".Loc(Skills.Observe.NameOfAction(), Condition.GoodOmen.ToLocalizedString(), ConditionString, Skills.TricksOfTrade.NameOfAction(), Condition.Good.ToLocalizedString(), ConditionString));
         }
         ImGui.Unindent();
-        changed |= ImGui.Checkbox("Recipes with required quality: save ?? for ?? under ?? + ?? at 10 ?? stacks".Loc(Skills.TrainedPerfection.NameOfAction(), Skills.PreparatoryTouch.NameOfAction(), Buffs.GreatStrides.NameOfBuff(), Buffs.Innovation.NameOfBuff(), Buffs.InnerQuiet.NameOfBuff()), ref RequiredQualityHoldTrainedPerfection);
-        changed |= ImGui.Checkbox("Recipes with required quality: no full-price ?? on ?? before ?? has 10 stacks (60+ durability)".Loc(Skills.Manipulation.NameOfAction(), Condition.Primed.ToLocalizedString(), Buffs.InnerQuiet.NameOfBuff()), ref RequiredQualityNoEarlyPrimedManip);
-        changed |= ImGui.Checkbox("Recipes with required quality and little ??: finish ?? before starting ?? phase".Loc(ProgressString, ProgressString, QualityString), ref RequiredQualityProgressFirst);
-        ImGuiComponents.HelpMarker("Required quality means the craft fails below it, so these rules aim at the chance of reaching it rather than average quality. They only apply to expert recipes with required quality.".Loc());
+        changed |= ImGui.Checkbox("Required quality: save ?? for ??###RequiredQualityHoldTrainedPerfection".Loc(Skills.TrainedPerfection.NameOfAction(), Skills.PreparatoryTouch.NameOfAction()), ref RequiredQualityHoldTrainedPerfection);
+        if (TcUi.InfoMarker())
+            RuleTip("Recipes with required quality: save ?? for ?? under ?? + ?? at 10 ?? stacks".Loc(Skills.TrainedPerfection.NameOfAction(), Skills.PreparatoryTouch.NameOfAction(), Buffs.GreatStrides.NameOfBuff(), Buffs.Innovation.NameOfBuff(), Buffs.InnerQuiet.NameOfBuff()), RequiredQualityHelp());
+        changed |= ImGui.Checkbox("Required quality: no early full-price ?? on ??###RequiredQualityNoEarlyPrimedManip".Loc(Skills.Manipulation.NameOfAction(), Condition.Primed.ToLocalizedString()), ref RequiredQualityNoEarlyPrimedManip);
+        if (TcUi.InfoMarker())
+            RuleTip("Recipes with required quality: no full-price ?? on ?? before ?? has 10 stacks (60+ durability)".Loc(Skills.Manipulation.NameOfAction(), Condition.Primed.ToLocalizedString(), Buffs.InnerQuiet.NameOfBuff()), RequiredQualityHelp());
+        changed |= ImGui.Checkbox("Required quality, little ??: ?? first###RequiredQualityProgressFirst".Loc(ProgressString, ProgressString), ref RequiredQualityProgressFirst);
+        if (TcUi.InfoMarker())
+            RuleTip("Recipes with required quality and little ??: finish ?? before starting ?? phase".Loc(ProgressString, ProgressString, QualityString), RequiredQualityHelp());
         changed |= ImGui.Checkbox("On ??, repair with ?? when its conditions are met".Loc(Condition.Pliant.ToLocalizedString(), Skills.ImmaculateMend.NameOfAction()), ref PliantImmaculateMend);
         changed |= ImGui.Checkbox("On ?? before ?? has 10 stacks, repair at half price first instead of ?? or ??".Loc(Condition.Pliant.ToLocalizedString(), Buffs.InnerQuiet.NameOfBuff(), Skills.RapidSynthesis.NameOfAction(), Skills.TrainedPerfection.NameOfAction()), ref PliantRepairBeforeIQ);
         changed |= ImGui.Checkbox("On ?? after ?? has 10 stacks, ?? / ?? keep CP for one fewer half-combo afterwards".Loc(Condition.Pliant.ToLocalizedString(), Buffs.InnerQuiet.NameOfBuff(), Skills.Manipulation.NameOfAction(), Skills.MastersMend.NameOfAction()), ref PliantRepairLowerCPReserve);
@@ -268,13 +294,17 @@ public class ExpertSolverSettings
     }
 
     // 勾選框只放短標籤：完整規則句與原本的說明合在同一個說明圖示裡，只在滑鼠指著時才組字串。
-    private static void RuleTip(string rule, string help)
+    internal static void RuleTip(string rule, string help)
     {
         using var tip = TcUi.BeginTooltip();
         ImGui.TextUnformatted(rule);
         ImGui.Spacing();
         ImGui.TextUnformatted(help);
     }
+
+    // 必要品質那三格共用的說明，三個說明圖示都帶它。
+    private static string RequiredQualityHelp()
+        => "Required quality means the craft fails below it, so these rules aim at the chance of reaching it rather than average quality. They only apply to expert recipes with required quality.".Loc();
 
     private static string ConditionTweaks2Help()
         => "1) Recipes with required quality: if the quality phase starts with durability (counting ??) at 25 or less, use ?? first so the following ?? costs no durability.\n2) Before the quality phase, on ??: use ?? once at least 50 durability is missing (before: 55; on 60-durability recipes that is durability 10 or less).\n3) Recipes with required quality, still short of ?? and ?? under 10 stacks: on ?? / ??, use ?? first and leave ?? to the next step.\n4) Recipes without required quality, ?? under 10 stacks: on ??, use ?? instead of ?? when CP allows.\nOffline measurement: required-quality Cosmic Exploration recipes succeed 0.1~2.3 points more often, other expert recipes reach full quality 0.2~1.4 points more often, 0.2~0.7 fewer steps per craft. Final items crafted without Material Miracle reach full quality more often but fail to finish 0.1~0.2 points more often (rule 4). Off: as before.".Loc(

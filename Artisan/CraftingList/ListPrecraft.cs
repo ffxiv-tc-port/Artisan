@@ -346,6 +346,7 @@ namespace Artisan.CraftingLists
             }
 
             Svc.Log.Information($"{head}：先做 {steps}（共 {entries.Count} 件）；{bag}。{coverage}");
+            ListConsumableForecast.CheckAndNotify(list, index, resumed ? "暫停後重算素材" : "整份清單規劃素材後");
             return true;
         }
 

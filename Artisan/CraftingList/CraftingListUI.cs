@@ -234,6 +234,8 @@ namespace Artisan.CraftingLists
 
             ListInventorySlots.ResetReserveNotice();
             ListInventorySlots.LogAtStart(selectedList);
+            ListConsumableForecast.Reset();
+            ListConsumableForecast.CheckAndNotify(selectedList, 0, "清單開始");
             DismountBeforeCraft.Reset();
 
             CraftingListFunctions.ListEndTime = GetListTimer(selectedList);

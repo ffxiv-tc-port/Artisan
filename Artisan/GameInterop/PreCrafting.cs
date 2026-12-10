@@ -910,10 +910,10 @@ public unsafe static class PreCrafting
         if (now - _cosmicWaitSince > TimeSpan.FromSeconds(CosmicReopenGiveUpSeconds))
         {
             _cosmicWaitSince = DateTime.MinValue;
-            DuoLog.Error(
+            return GiveUpCosmicSelect(
+                "宇宙筆記開不回來",
                 $"Artisan：宇宙筆記已關閉，等了 {CosmicReopenGiveUpSeconds} 秒仍開不回來，"
-                + $"無法選取宇宙配方 {recipe.RowId}。已中止這次製作。");
-            return TaskResult.Abort;
+                + $"無法選取宇宙配方 {recipe.RowId}。");
         }
 
         if (now - _lastCosmicReopen < TimeSpan.FromSeconds(CosmicReopenIntervalSeconds))
@@ -932,6 +932,26 @@ public unsafe static class PreCrafting
         }
 
         return TaskResult.Retry;
+    }
+
+    // 宇宙選取放棄：只回 Abort 的話耐力模式／清單下一幀又排選取、每輪等滿放棄時間再報一次，
+    // 所以比照一般配方的放棄一併停下。呼叫端（例如 ICE）要重來就再開一次。
+    // 停下前的狀態要先讀（NotifyForcedStopIfRunning 與訊息都看它）。
+    private static TaskResult GiveUpCosmicSelect(string reason, string message)
+    {
+        var listRunning = CraftingListUI.Processing && !CraftingListFunctions.Paused;
+        var enduranceRunning = Endurance.Enable;
+
+        Endurance.NotifyForcedStopIfRunning(reason);
+        Endurance.ToggleEndurance(false);
+        if (CraftingListUI.Processing)
+            CraftingListFunctions.Paused = true;
+
+        var outcome = listRunning ? "已暫停清單；開好宇宙筆記後按「繼續」即可接著做。"
+            : enduranceRunning ? "已關閉耐力模式，不再自動重試。"
+            : "已中止這次製作。";
+        DuoLog.Error(message + outcome);
+        return TaskResult.Abort;
     }
 
     private static bool _cosmicStateDumped = false;
@@ -1142,11 +1162,11 @@ public unsafe static class PreCrafting
                 {
                     DumpCosmicStateOnce(addon, recipe);
                     ResetCosmicSelectState();
-                    DuoLog.Error(
+                    return GiveUpCosmicSelect(
+                        "宇宙筆記找不到配方",
                         $"Artisan：宇宙筆記的配方清單裡找不到配方 {recipe.RowId}"
-                        + $"（{targetItemName}，item {targetItemId}），等了 {CosmicSelectGiveUpSeconds} 秒。"
-                        + $"已中止這次製作（沒有送出任何選取指令）。");
-                    return TaskResult.Abort;
+                        + $"（{targetItemName}，item {targetItemId}），等了 {CosmicSelectGiveUpSeconds} 秒"
+                        + $"（沒有送出任何選取指令）。");
                 }
                 return TaskResult.Retry;
             }
@@ -1155,10 +1175,10 @@ public unsafe static class PreCrafting
             {
                 DumpCosmicStateOnce(addon, recipe);
                 ResetCosmicSelectState();
-                DuoLog.Error(
+                return GiveUpCosmicSelect(
+                    "宇宙筆記選不到配方",
                     $"Artisan：宇宙筆記第 {entry} 項就是配方 {recipe.RowId}（{targetItemName}），"
-                    + $"但送出選取後等了 {CosmicSelectGiveUpSeconds} 秒仍未生效。已中止這次製作。");
-                return TaskResult.Abort;
+                    + $"但送出選取後等了 {CosmicSelectGiveUpSeconds} 秒仍未生效。");
             }
 
             if (now - _lastCosmicSelect < TimeSpan.FromSeconds(CosmicSelectIntervalSeconds))

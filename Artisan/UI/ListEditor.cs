@@ -125,7 +125,6 @@ internal class ListEditor : Window, IDisposable
         RecipeSelector.ItemSkipTriggered += RefreshTable;
         IsOpen = true;
         P.ws.AddWindow(this);
-        Size = new Vector2(1000, 600);
         SizeCondition = ImGuiCond.Appearing;
         ShowCloseButton = true;
         RespectCloseHotkey = false;
@@ -219,6 +218,10 @@ internal class ListEditor : Window, IDisposable
 
     public override void PreDraw()
     {
+        // Window 套用尺寸時只再乘 GlobalScale；先除掉它，尺寸才會跟著字級走。
+        var gs = ImGuiHelpers.GlobalScale;
+        Size = new Vector2(1000f.Scale() / gs, 600f.Scale() / gs);
+
         if (!P.Config.DisableTheme)
         {
             P.Style.Push();
@@ -1872,7 +1875,7 @@ internal class ListEditor : Window, IDisposable
 
         if (SelectedList.Repair)
         {
-            ImGui.PushItemWidth(200);
+            ImGui.PushItemWidth(200f.Scale());
             ImGui.SliderInt("##repairp", ref SelectedList.RepairPercent, 10, 100, "%d%%");
             if (ImGui.IsItemDeactivatedAfterEdit())
                 P.Config.Save();

@@ -64,16 +64,19 @@ namespace Artisan.UI
         public PluginUI() : base($"{P.Name} {P.GetType().Assembly.GetName().Version}###Artisan")
         {
             this.RespectCloseHotkey = false;
-            this.SizeConstraints = new()
-            {
-                MinimumSize = new(250, 100),
-                MaximumSize = new(9999, 9999)
-            };
             P.ws.AddWindow(this);
         }
 
         public override void PreDraw()
         {
+            // Window 套用尺寸時只再乘 GlobalScale；先除掉它，尺寸才會跟著字級走。
+            var gs = ImGuiHelpers.GlobalScale;
+            this.SizeConstraints = new()
+            {
+                MinimumSize = new(250f.Scale() / gs, 100f.Scale() / gs),
+                MaximumSize = new(9999, 9999)
+            };
+
             if (!P.Config.DisableTheme)
             {
                 P.Style.Push();
@@ -550,7 +553,7 @@ namespace Artisan.UI
                     if (!P.Config.ReplicateMacroDelay)
                     {
                         var delay = P.Config.AutoDelay;
-                        ImGui.PushItemWidth(200);
+                        ImGui.PushItemWidth(200f.Scale());
                         if (ImGui.SliderInt("Execution Delay (ms)".Loc() + "###ActionDelay", ref delay, 0, 1000))
                         {
                             if (delay < 0) delay = 0;
@@ -1011,7 +1014,7 @@ namespace Artisan.UI
                 ImGuiComponents.HelpMarker("The list editor and the running list window show \"Bag about N slot(s) short\" when the finished products still to be made will not fit in your bag; hover it for the 3 products that take the most slots. \"?\" means your bag can't be read right now. The estimate counts one slot per non-stacking product and one per stacking product you don't already have, and does not subtract slots freed as intermediate materials get used up, so it is an upper bound. Display only: nothing about the list changes.".Loc());
 
                 // SetNextItemWidth：外圍這段推了寬度沒彈，這裡另外配對推彈會讓後面錯位。
-                ImGui.SetNextItemWidth(200f);
+                ImGui.SetNextItemWidth(200f.Scale());
                 if (ImGui.SliderInt("Pause the list when only this many bag slots are left".Loc(), ref P.Config.ListPauseAtFreeSlots, 0, 30))
                 {
                     if (P.Config.ListPauseAtFreeSlots < 0)
@@ -1027,7 +1030,7 @@ namespace Artisan.UI
 
                 // SetNextItemWidth rather than PushItemWidth: the surrounding block pushes widths without
                 // ever popping them, so adding a matching pop here would unbalance what follows.
-                ImGui.SetNextItemWidth(200f);
+                ImGui.SetNextItemWidth(200f.Scale());
                 if (ImGui.SliderInt("Free bag slots needed to take a whole stack".Loc(), ref P.Config.RestockFullStackFreeSlots, 1, 10))
                 {
                     if (P.Config.RestockFullStackFreeSlots < 1)
@@ -1037,7 +1040,7 @@ namespace Artisan.UI
                     P.Config.Save();
                 ImGuiComponents.HelpMarker("Only applies to the retainer window path, where restocking takes the whole stack instead of the exact amount still needed - but only while the bag has at least this many free slots, because a whole stack landing on an existing partial stack can split across two of them. Lower it to take whole stacks more often and make fewer return trips, at the risk of the withdrawal coming up short when the bag is nearly full. Raise it to be more cautious. While the free-slot count cannot be read at all, the exact amount is used regardless of this setting.".Loc());
 
-                ImGui.PushItemWidth(100);
+                ImGui.PushItemWidth(100f.Scale());
                 if (ImGui.InputInt("Times to Add with Context Menu".Loc(), ref P.Config.ContextMenuLoops))
                 {
                     if (P.Config.ContextMenuLoops <= 0)
@@ -1046,7 +1049,7 @@ namespace Artisan.UI
                     P.Config.Save();
                 }
 
-                ImGui.PushItemWidth(400);
+                ImGui.PushItemWidth(400f.Scale());
                 if (ImGui.SliderFloat("Delay Between Crafts".Loc(), ref P.Config.ListCraftThrottle2, 0f, 2f, "%.1f"))
                 {
                     if (P.Config.ListCraftThrottle2 < 0f)

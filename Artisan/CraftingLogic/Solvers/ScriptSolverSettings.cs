@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using System;
 using ECommons.LanguageHelpers;
+using ECommons.ImGuiMethods;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility.Raii;
 using System.Linq;
@@ -75,7 +76,7 @@ public class ScriptSolverSettings
             using (ImRaii.Disabled(state == CompilationState.InProgress))
             {
                 // TODO: show icon depending on state...
-                if (ImGui.Button("Recompile: ??".Loc(state), new(100, 0)))
+                if (ImGui.Button("Recompile: ??".Loc(state), new(100f.Scale(), 0)))
                     _compiler.Recompile(s);
                 if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                 {

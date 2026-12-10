@@ -34,7 +34,6 @@ namespace Artisan.UI
             selectedStepIndex = macro.Steps.Count - 1;
             this.IsOpen = true;
             P.ws.AddWindow(this);
-            this.Size = new Vector2(600, 600);
             this.SizeCondition = ImGuiCond.Appearing;
             ShowCloseButton = true;
 
@@ -43,6 +42,10 @@ namespace Artisan.UI
 
         public override void PreDraw()
         {
+            // Window 套用尺寸時只再乘 GlobalScale；先除掉它，尺寸才會跟著字級走。
+            var gs = ImGuiHelpers.GlobalScale;
+            this.Size = new Vector2(600f.Scale() / gs, 600f.Scale() / gs);
+
             if (!P.Config.DisableTheme)
             {
                 P.Style.Push();
@@ -164,17 +167,17 @@ namespace Artisan.UI
                     P.Config.Save();
                 ImGuiComponents.HelpMarker("If you get a Good or Excellent condition and your macro is on a step that increases progress then it will upgrade the action to Intensive Synthesis.".Loc());
 
-                ImGui.PushItemWidth(150f);
+                ImGui.PushItemWidth(150f.Scale());
                 if (ImGui.InputInt("Minimum Craftsmanship".Loc(), ref SelectedMacro.Options.MinCraftsmanship))
                     P.Config.Save();
                 ImGuiComponents.HelpMarker("Artisan will not start crafting if you do not meet this minimum craftsmanship with this macro selected.".Loc());
 
-                ImGui.PushItemWidth(150f);
+                ImGui.PushItemWidth(150f.Scale());
                 if (ImGui.InputInt("Minimum Control".Loc(), ref SelectedMacro.Options.MinControl))
                     P.Config.Save();
                 ImGuiComponents.HelpMarker("Artisan will not start crafting if you do not meet this minimum control with this macro selected.".Loc());
 
-                ImGui.PushItemWidth(150f);
+                ImGui.PushItemWidth(150f.Scale());
                 if (ImGui.InputInt("Minimum CP".Loc(), ref SelectedMacro.Options.MinCP))
                     P.Config.Save();
                 ImGuiComponents.HelpMarker("Artisan will not start crafting if you do not meet this minimum CP with this macro selected.".Loc());
@@ -243,7 +246,7 @@ namespace Artisan.UI
                         ImGui.Spacing();
                         ImGuiEx.CenterColumnText("Skip on these conditions".Loc(), true);
 
-                        ImGui.BeginChild("ConditionalExcludes", new Vector2(ImGui.GetContentRegionAvail().X, step.HasExcludeCondition ? 200f : 100f), false, ImGuiWindowFlags.AlwaysAutoResize);
+                        ImGui.BeginChild("ConditionalExcludes", new Vector2(ImGui.GetContentRegionAvail().X, step.HasExcludeCondition ? 200f.Scale() : 100f.Scale()), false, ImGuiWindowFlags.AlwaysAutoResize);
                         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(0, 0));
                         ImGui.Columns(3, "", false);
                         if (ImGui.Checkbox("Normal".Loc(), ref step.ExcludeNormal))
@@ -392,7 +395,7 @@ namespace Artisan.UI
                             ImGui.SameLine();
                             if (selectedStepIndex == 0)
                             {
-                                ImGui.Dummy(new Vector2(22));
+                                ImGui.Dummy(new Vector2(22f.Scale()));
                                 ImGui.SameLine();
                             }
 

@@ -5,6 +5,7 @@ using Dalamud.Interface.Utility.Raii;
 using ECommons.DalamudServices;
 using ECommons.ExcelServices;
 using ECommons.LanguageHelpers;
+using ECommons.ImGuiMethods;
 using Dalamud.Bindings.ImGui;
 using Lumina.Excel.Sheets;
 using System;
@@ -300,7 +301,7 @@ internal static class SimulatorUIVeynVersion
 
     }
 
-    private static void DrawProgress(int a, int b) => ImGui.ProgressBar((float)a / b, new(150, 0), $"{a * 100.0f / b:f2}% ({a}/{b})");
+    private static void DrawProgress(int a, int b) => ImGui.ProgressBar((float)a / b, new(150f.Scale(), 0), $"{a * 100.0f / b:f2}% ({a}/{b})");
 
     private static unsafe Recipe? GetCurrentRecipe()
     {

@@ -211,14 +211,14 @@ namespace Artisan.CraftingLists
                 ImGuiComponents.HelpMarker("Accepts a Teamcraft list URL (ffxivteamcraft.com/list/...), fetched online with pre-crafts included, or an import link (ffxivteamcraft.com/import/...), decoded offline. Items are matched by ID, so any Teamcraft display language works.".Loc());
                 ImGui.InputText("###ImportListLink", ref importListLink, 5000);
                 ImGui.Text("Pre-craft Items".Loc());
-                ImGui.InputTextMultiline("###PrecraftItems", ref importListPreCraft, 5000000, new Vector2(ImGui.GetContentRegionAvail().X, 100));
+                ImGui.InputTextMultiline("###PrecraftItems", ref importListPreCraft, 5000000, new Vector2(ImGui.GetContentRegionAvail().X, 100f.Scale()));
 
                 if (!P.Config.DefaultListQuickSynth)
                     ImGui.Checkbox("Import as Quick Synth".Loc() + "###ImportQSPre", ref precraftQS);
                 else
                     ImGui.TextWrapped(SharedText.ImportAsQuickSynthNotice.Loc());
                 ImGui.Text("Final Items".Loc());
-                ImGui.InputTextMultiline("###FinalItems", ref importListItems, 5000000, new Vector2(ImGui.GetContentRegionAvail().X, 100));
+                ImGui.InputTextMultiline("###FinalItems", ref importListItems, 5000000, new Vector2(ImGui.GetContentRegionAvail().X, 100f.Scale()));
                 if (!P.Config.DefaultListQuickSynth)
                     ImGui.Checkbox("Import as Quick Synth".Loc() + "###ImportQSFinal", ref finalitemQS);
                 else

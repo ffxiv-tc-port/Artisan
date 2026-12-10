@@ -133,16 +133,16 @@ public class ExpertSolverSettings
             changed |= ImGui.Checkbox("Use ?? on ?? ??, if ?? is already active".Loc(Skills.Manipulation.NameOfAction(), Condition.Primed.ToLocalizedString(), ConditionString, Skills.Veneration.NameOfAction()), ref MuMePrimedManip);
             changed |= ImGui.Checkbox("?? during unfavourable ?? instead of spending ?? on ??".Loc(Skills.Observe.NameOfAction(), ConditionString, DurabilityString, Skills.RapidSynthesis.NameOfAction()), ref MuMeAllowObserve);
             ImGui.Text(SharedText.AllowOnlyIfStepsRemain.Loc(Skills.Manipulation.NameOfAction(), Skills.MuscleMemory.NameOfAction()));
-            ImGui.PushItemWidth(250);
+            ImGui.PushItemWidth(250f.Scale());
             changed |= ImGui.SliderInt("###MumeMinStepsForManip", ref MuMeMinStepsForManip, 0, 5);
             ImGui.Text(SharedText.AllowOnlyIfStepsRemain.Loc(Skills.Veneration.NameOfAction(), Skills.MuscleMemory.NameOfAction()));
-            ImGui.PushItemWidth(250);
+            ImGui.PushItemWidth(250f.Scale());
             changed |= ImGui.SliderInt("###MuMeMinStepsForVene", ref MuMeMinStepsForVene, 0, 5);
         }
         if (ImGui.CollapsingHeader("Main Rotation Settings".Loc() + " —— 進階微調,多數人不需要動"))
         {
             ImGui.Text("Minimum ?? stacks to spend ?? on ?? (10 to disable)".Loc(Buffs.InnerQuiet.NameOfBuff(), Skills.HeartAndSoul.NameOfAction(), Skills.PreciseTouch.NameOfAction()));
-            ImGui.PushItemWidth(250);
+            ImGui.PushItemWidth(250f.Scale());
             changed |= ImGui.SliderInt($"###MidMinIQForHSPrecise", ref MidMinIQForHSPrecise, 0, 10);
             changed |= ImGui.Checkbox("Low ?? before 10 ??: prefer ?? over ??###MidBaitPliantWithObservePreQuality".Loc(DurabilityString, Buffs.InnerQuiet.NameOfBuff(), Skills.Observe.NameOfAction(), Skills.Manipulation.NameOfAction()), ref MidBaitPliantWithObservePreQuality);
             if (TcUi.InfoMarker())

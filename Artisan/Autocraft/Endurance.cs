@@ -170,7 +170,7 @@ namespace Artisan.Autocraft
             if (P.Config.Repair)
             {
                 //ImGui.SameLine();
-                ImGui.PushItemWidth(200);
+                ImGui.PushItemWidth(200f.Scale());
                 int percent = P.Config.RepairPercent;
                 if (ImGui.SliderInt("##repairp", ref percent, 10, 100, $"%d%%"))
                 {
@@ -205,7 +205,7 @@ namespace Artisan.Autocraft
             {
                 ImGui.Text("Number of Times:".Loc());
                 ImGui.SameLine();
-                ImGui.PushItemWidth(200);
+                ImGui.PushItemWidth(200f.Scale());
                 if (ImGui.InputInt("###TimesRepeat", ref P.Config.CraftX))
                 {
                     if (P.Config.CraftX < 0)

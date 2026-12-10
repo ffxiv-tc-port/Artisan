@@ -724,7 +724,7 @@ namespace Artisan.UI
         private static void DrawSolverCombo()
         {
             ImGui.Text("Select Solver".Loc());
-            ImGui.SameLine(120f);
+            ImGui.SameLine(120f.Scale());
             ImGuiEx.SetNextItemFullWidth();
             using var solverCombo = ImRaii.Combo("###SolverCombo", _selectedSolver == null ? "" : $"{_selectedSolver?.Name}");
             if (!solverCombo)
@@ -752,7 +752,7 @@ namespace Artisan.UI
         private static void DrawFoodDropdown()
         {
             ImGui.Text("Select Food".Loc());
-            ImGui.SameLine(120f);
+            ImGui.SameLine(120f.Scale());
             ImGuiEx.SetNextItemFullWidth();
             using var foodCombo = ImRaii.Combo("###SimFood", SimFood is null ? "" : $"{(SimFood.ConsumableHQ ? " " : "")} {LuminaSheets.ItemSheet[SimFood.Id].Name.ToString()} ({SimFood.ConsumableString})");
             if (!foodCombo)
@@ -792,7 +792,7 @@ namespace Artisan.UI
         private static void DrawMedicineDropdown()
         {
             ImGui.Text("Select Medicine".Loc());
-            ImGui.SameLine(120f);
+            ImGui.SameLine(120f.Scale());
             ImGuiEx.SetNextItemFullWidth();
             using var medicineCombo = ImRaii.Combo("###SimMedicine", SimMedicine is null ? "" : $"{(SimMedicine.ConsumableHQ ? " " : "")} {LuminaSheets.ItemSheet[SimMedicine.Id].Name.ToString()} ({SimMedicine.ConsumableString})");
             if (!medicineCombo)
@@ -922,7 +922,7 @@ namespace Artisan.UI
                     string name = gs.NameString;
                     bool materiaDiff = gs.Items.ToArray().Any(x => x.Flags.HasFlag(GearsetItemFlag.MateriaDiffers));
                     ImGuiEx.Text("Gearset".Loc());
-                    ImGui.SameLine(120f);
+                    ImGui.SameLine(120f.Scale());
                     ImGuiEx.SetNextItemFullWidth();
                     ImGuiEx.Text($"{name} (ilvl {SimGS?.ItemLevel}){(materiaDiff ? " Warning: Detected Materia difference. Please update gearset".Loc() : "")}");
                     return;
@@ -930,7 +930,7 @@ namespace Artisan.UI
 
 
                 ImGui.Text("Select Gearset".Loc());
-                ImGui.SameLine(120f);
+                ImGui.SameLine(120f.Scale());
                 ImGuiEx.SetNextItemFullWidth();
                 using var combo = ImRaii.Combo("###SimGS", SimGS is null ? "" : SimGSName);
                 if (!combo)

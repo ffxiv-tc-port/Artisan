@@ -1137,6 +1137,17 @@ namespace Artisan.UI
 
                             if (ImGui.Checkbox("Default Hide \"ID\" Column".Loc(), ref P.Config.DefaultHideIdColumn))
                                 P.Config.Save();
+
+                            ImGui.Separator();
+                            if (ImGui.MenuItem("Show all".Loc(), false, hiddenDefault > 0))
+                            {
+                                var c = P.Config;
+                                c.DefaultHideInventoryColumn = c.DefaultHideRetainerColumn = c.DefaultHideRemainingColumn = false;
+                                c.DefaultHideCraftableColumn = c.DefaultHideCraftableCountColumn = c.DefaultHideCraftItemsColumn = false;
+                                c.DefaultHideCategoryColumn = c.DefaultHideGatherLocationColumn = c.DefaultHideIdColumn = false;
+                                c.Save();
+                                defaultHiddenColumnsCount = -1;
+                            }
                         }
                         finally
                         {

@@ -573,90 +573,6 @@ namespace Artisan.UI
                 if (TcUi.InfoMarker())
                     TcUi.Tooltip(DelicateFinisherHelp());
 
-                bool requireFoodPot = P.Config.AbortIfNoFoodPot;
-                if (ImGui.Checkbox("Enforce Consumables".Loc(), ref requireFoodPot))
-                {
-                    P.Config.AbortIfNoFoodPot = requireFoodPot;
-                    P.Config.Save();
-                }
-                ImGuiComponents.HelpMarker("Artisan will require the configured food, manuals or medicine and refuse to craft if it cannot be found.".Loc());
-
-                if (ImGui.Checkbox("Warn When Consumables Are Missing".Loc(), ref P.Config.WarnIfNoFoodPot))
-                {
-                    P.Config.Save();
-                }
-                ImGuiComponents.HelpMarker("Says once in chat which configured food, manual or medicine is not in your inventory, then crafts anyway. Artisan never buys anything for you.".Loc());
-
-                if (ImGui.Checkbox("Use Consumables for Trial Crafts".Loc(), ref P.Config.UseConsumablesTrial))
-                {
-                    P.Config.Save();
-                }
-
-                if (ImGui.Checkbox("Use Consumables for Quick Synth Crafts".Loc(), ref P.Config.UseConsumablesQuickSynth))
-                {
-                    P.Config.Save();
-                }
-
-                ImGui.Indent();
-                if (ImGui.CollapsingHeader("Default Consumables".Loc()))
-                {
-                    bool changed = false;
-                    changed |= P.Config.DefaultConsumables.DrawFood();
-                    changed |= P.Config.DefaultConsumables.DrawPotion();
-                    changed |= P.Config.DefaultConsumables.DrawManual();
-                    changed |= P.Config.DefaultConsumables.DrawSquadronManual();
-
-                    if (changed)
-                    {
-                        P.Config.Save();
-                    }
-                }
-                ImGui.Unindent();
-
-                if (ImGui.Checkbox("Prioritize NPC repairs above self-repairs".Loc(), ref P.Config.PrioritizeRepairNPC))
-                {
-                    P.Config.Save();
-                }
-
-                ImGuiComponents.HelpMarker("When repairing, if a repair NPC is nearby it will try to repair with them instead of self-repairs. Will still try to use self-repairs if no NPC is found and you have the required levels to repair.".Loc());
-
-                if (ImGui.Checkbox("Disable Endurance if unable to repair".Loc(), ref P.Config.DisableEnduranceNoRepair))
-                    P.Config.Save();
-
-                ImGuiComponents.HelpMarker("Once you hit the repair threshold, if you're unable to repair either yourself or through an NPC, disable Endurance.".Loc());
-
-                if (ImGui.Checkbox("Pause lists if unable to repair".Loc(), ref P.Config.DisableListsNoRepair))
-                    P.Config.Save();
-
-                ImGuiComponents.HelpMarker("Once you hit the repair threshold, if you're unable to repair either yourself or through an NPC, pause the current list.".Loc());
-
-                bool requestStop = P.Config.RequestToStopDuty;
-                bool requestResume = P.Config.RequestToResumeDuty;
-                int resumeDelay = P.Config.RequestToResumeDelay;
-
-                if (ImGui.Checkbox("Have Artisan turn off Endurance / pause lists when Duty Finder is ready".Loc(), ref requestStop))
-                {
-                    P.Config.RequestToStopDuty = requestStop;
-                    P.Config.Save();
-                }
-
-                if (requestStop)
-                {
-                    if (ImGui.Checkbox("Have Artisan resume Endurance / unpause lists after leaving Duty".Loc(), ref requestResume))
-                    {
-                        P.Config.RequestToResumeDuty = requestResume;
-                        P.Config.Save();
-                    }
-
-                    if (requestResume)
-                    {
-                        if (ImGui.SliderInt("Delay to resume (seconds)".Loc(), ref resumeDelay, 5, 60))
-                        {
-                            P.Config.RequestToResumeDelay = resumeDelay;
-                        }
-                    }
-                }
-
                 if (ImGui.Checkbox("Take Over the Synthesize Buttons When Clicked Manually".Loc(), ref P.Config.TakeOverManualCraftButtons))
                     P.Config.Save();
 
@@ -665,47 +581,143 @@ namespace Artisan.UI
                 if (ImGui.Checkbox("Disable Automatically Equipping Required Items for Crafts".Loc(), ref P.Config.DontEquipItems))
                     P.Config.Save();
 
-                if (ImGui.Checkbox("Show Craft X Completed Message in Chat When Endurance Ends".Loc(), ref P.Config.ChatOnEnduranceComplete))
-                    P.Config.Save();
-
-                ImGuiComponents.HelpMarker("When off, the message is only written to the log. The sound and TataruPraise notification are not affected.".Loc());
-
-                if (ImGui.Checkbox("Play Sound After Endurance Is Complete".Loc(), ref P.Config.PlaySoundFinishEndurance))
-                    P.Config.Save();
-
-                if (ImGui.Checkbox("Play Sound After List Is Complete".Loc(), ref P.Config.PlaySoundFinishList))
-                    P.Config.Save();
-
-                if (ImGui.Checkbox("Play Sound After Crafting Has Errored".Loc(), ref P.Config.PlaySoundError))
-                    P.Config.Save();
-
-                ImGuiComponents.HelpMarker("Plays when crafting has to stop for a reason you did not ask for and needs you: five error messages within ten seconds, an error meaning the craft cannot go ahead (full inventory, missing materials or crystals, level or stats too low and so on), missing the configured food, manuals or medicine with Enforce Consumables on, five failed attempts to start, gear that cannot be repaired (with the \"if unable to repair\" options on), a required item missing from your inventory, a solver that cannot be used during automatic crafting or a failed Raphael solve, or your own \"stop on failure / stop on non-HQ\" rules firing. Finishing normally and stopping it yourself do not count; running out of materials in endurance counts as finishing. Plays at most once every 30 seconds.".Loc());
-
-                if (P.Config.PlaySoundFinishEndurance || P.Config.PlaySoundFinishList || P.Config.PlaySoundError)
+                // 較少調的選項分四組收起；組內保持原順序，說明裡「上面那個」的指涉都在同組。
+                ImGui.Indent();
+                if (ImGui.CollapsingHeader("Consumables###ArtisanGeneralConsumables".Loc()))
                 {
-                    ImGui.SliderFloat("Sound Volume".Loc(), ref P.Config.SoundVolume, 0f, 1f, "%.2f");
-                    if (ImGui.IsItemDeactivatedAfterEdit())
+                    bool requireFoodPot = P.Config.AbortIfNoFoodPot;
+                    if (ImGui.Checkbox("Enforce Consumables".Loc(), ref requireFoodPot))
+                    {
+                        P.Config.AbortIfNoFoodPot = requireFoodPot;
                         P.Config.Save();
+                    }
+                    ImGuiComponents.HelpMarker("Artisan will require the configured food, manuals or medicine and refuse to craft if it cannot be found.".Loc());
+
+                    if (ImGui.Checkbox("Warn When Consumables Are Missing".Loc(), ref P.Config.WarnIfNoFoodPot))
+                    {
+                        P.Config.Save();
+                    }
+                    ImGuiComponents.HelpMarker("Says once in chat which configured food, manual or medicine is not in your inventory, then crafts anyway. Artisan never buys anything for you.".Loc());
+
+                    if (ImGui.Checkbox("Use Consumables for Trial Crafts".Loc(), ref P.Config.UseConsumablesTrial))
+                    {
+                        P.Config.Save();
+                    }
+
+                    if (ImGui.Checkbox("Use Consumables for Quick Synth Crafts".Loc(), ref P.Config.UseConsumablesQuickSynth))
+                    {
+                        P.Config.Save();
+                    }
+
+                    ImGui.Indent();
+                    if (ImGui.CollapsingHeader("Default Consumables".Loc()))
+                    {
+                        bool changed = false;
+                        changed |= P.Config.DefaultConsumables.DrawFood();
+                        changed |= P.Config.DefaultConsumables.DrawPotion();
+                        changed |= P.Config.DefaultConsumables.DrawManual();
+                        changed |= P.Config.DefaultConsumables.DrawSquadronManual();
+
+                        if (changed)
+                        {
+                            P.Config.Save();
+                        }
+                    }
+                    ImGui.Unindent();
                 }
+                if (ImGui.CollapsingHeader("Repair###ArtisanGeneralRepair".Loc()))
+                {
+                    if (ImGui.Checkbox("Prioritize NPC repairs above self-repairs".Loc(), ref P.Config.PrioritizeRepairNPC))
+                    {
+                        P.Config.Save();
+                    }
 
-                // 放在音效那幾項後面而不是中間：上面那個音量滑桿是那幾個勾選的附屬控制項，
-                // 插進去會把滑桿跟它的來源拆開。
-                if (ImGui.Checkbox("Ask Tataru to praise you when a list is complete (requires TataruPraise)".Loc(), ref P.Config.TataruPraiseFinishList))
-                    P.Config.Save();
+                    ImGuiComponents.HelpMarker("When repairing, if a repair NPC is nearby it will try to repair with them instead of self-repairs. Will still try to use self-repairs if no NPC is found and you have the required levels to repair.".Loc());
 
-                ImGuiComponents.HelpMarker("Needs the TataruPraise plugin installed and its own master switch turned on. Without it this option does nothing at all - no error, no sound.".Loc());
+                    if (ImGui.Checkbox("Disable Endurance if unable to repair".Loc(), ref P.Config.DisableEnduranceNoRepair))
+                        P.Config.Save();
 
-                // 📌 這兩項與上面那個「清單完成」是三件不同的事：清單跑完、耐力模式跑完、
-                //    以及製作被迫停下。前兩者共用 TataruPraise 的「製作」情境，第三個走「需要幫忙」。
-                if (ImGui.Checkbox("Ask Tataru to praise you when endurance mode finishes (requires TataruPraise)".Loc(), ref P.Config.TataruPraiseFinishEndurance))
-                    P.Config.Save();
+                    ImGuiComponents.HelpMarker("Once you hit the repair threshold, if you're unable to repair either yourself or through an NPC, disable Endurance.".Loc());
 
-                ImGuiComponents.HelpMarker("Said once per endurance run, when it stops on its own - the Craft X counter reached zero, or you ran out of ingredients. Turning endurance off yourself does not count. Uses the same \"製作\" category as the option above, so it works right away. Needs TataruPraise installed with its own master switch on; without it this does nothing at all.".Loc());
+                    if (ImGui.Checkbox("Pause lists if unable to repair".Loc(), ref P.Config.DisableListsNoRepair))
+                        P.Config.Save();
 
-                if (ImGui.Checkbox("Ask Tataru to call for help when crafting is forced to stop (requires TataruPraise)".Loc(), ref P.Config.TataruPraiseCraftNeedHelp))
-                    P.Config.Save();
+                    ImGuiComponents.HelpMarker("Once you hit the repair threshold, if you're unable to repair either yourself or through an NPC, pause the current list.".Loc());
+                }
+                if (ImGui.CollapsingHeader("Duty Finder###ArtisanGeneralDutyFinder".Loc()))
+                {
+                    bool requestStop = P.Config.RequestToStopDuty;
+                    bool requestResume = P.Config.RequestToResumeDuty;
+                    int resumeDelay = P.Config.RequestToResumeDelay;
 
-                ImGuiComponents.HelpMarker("Said once per run, only when crafting had to stop for a reason you did not ask for - the same situations as the error sound above: five errors within ten seconds, a craft the game says can never succeed, missing the configured food, manuals or medicine with Enforce Consumables on, five failed attempts to start, gear that cannot be repaired (with the \"if unable to repair\" options on), a required item missing from your inventory, a solver that cannot be used during automatic crafting or a failed Raphael solve, or your own \"stop on failure / stop on non-HQ\" rules firing. A paused list does not count as running, so it will not call again until you resume it. Uses TataruPraise's \"需要幫忙\" category. Needs TataruPraise installed with its own master switch on; without it this does nothing at all.".Loc());
+                    if (ImGui.Checkbox("Have Artisan turn off Endurance / pause lists when Duty Finder is ready".Loc(), ref requestStop))
+                    {
+                        P.Config.RequestToStopDuty = requestStop;
+                        P.Config.Save();
+                    }
+
+                    if (requestStop)
+                    {
+                        if (ImGui.Checkbox("Have Artisan resume Endurance / unpause lists after leaving Duty".Loc(), ref requestResume))
+                        {
+                            P.Config.RequestToResumeDuty = requestResume;
+                            P.Config.Save();
+                        }
+
+                        if (requestResume)
+                        {
+                            if (ImGui.SliderInt("Delay to resume (seconds)".Loc(), ref resumeDelay, 5, 60))
+                            {
+                                P.Config.RequestToResumeDelay = resumeDelay;
+                            }
+                        }
+                    }
+                }
+                if (ImGui.CollapsingHeader("Completion and error notifications###ArtisanGeneralNotifications".Loc()))
+                {
+                    if (ImGui.Checkbox("Show Craft X Completed Message in Chat When Endurance Ends".Loc(), ref P.Config.ChatOnEnduranceComplete))
+                        P.Config.Save();
+
+                    ImGuiComponents.HelpMarker("When off, the message is only written to the log. The sound and TataruPraise notification are not affected.".Loc());
+
+                    if (ImGui.Checkbox("Play Sound After Endurance Is Complete".Loc(), ref P.Config.PlaySoundFinishEndurance))
+                        P.Config.Save();
+
+                    if (ImGui.Checkbox("Play Sound After List Is Complete".Loc(), ref P.Config.PlaySoundFinishList))
+                        P.Config.Save();
+
+                    if (ImGui.Checkbox("Play Sound After Crafting Has Errored".Loc(), ref P.Config.PlaySoundError))
+                        P.Config.Save();
+
+                    ImGuiComponents.HelpMarker("Plays when crafting has to stop for a reason you did not ask for and needs you: five error messages within ten seconds, an error meaning the craft cannot go ahead (full inventory, missing materials or crystals, level or stats too low and so on), missing the configured food, manuals or medicine with Enforce Consumables on, five failed attempts to start, gear that cannot be repaired (with the \"if unable to repair\" options on), a required item missing from your inventory, a solver that cannot be used during automatic crafting or a failed Raphael solve, or your own \"stop on failure / stop on non-HQ\" rules firing. Finishing normally and stopping it yourself do not count; running out of materials in endurance counts as finishing. Plays at most once every 30 seconds.".Loc());
+
+                    if (P.Config.PlaySoundFinishEndurance || P.Config.PlaySoundFinishList || P.Config.PlaySoundError)
+                    {
+                        ImGui.SliderFloat("Sound Volume".Loc(), ref P.Config.SoundVolume, 0f, 1f, "%.2f");
+                        if (ImGui.IsItemDeactivatedAfterEdit())
+                            P.Config.Save();
+                    }
+
+                    // 放在音效那幾項後面而不是中間：上面那個音量滑桿是那幾個勾選的附屬控制項，
+                    // 插進去會把滑桿跟它的來源拆開。
+                    if (ImGui.Checkbox("Ask Tataru to praise you when a list is complete (requires TataruPraise)".Loc(), ref P.Config.TataruPraiseFinishList))
+                        P.Config.Save();
+
+                    ImGuiComponents.HelpMarker("Needs the TataruPraise plugin installed and its own master switch turned on. Without it this option does nothing at all - no error, no sound.".Loc());
+
+                    // 📌 這兩項與上面那個「清單完成」是三件不同的事：清單跑完、耐力模式跑完、
+                    //    以及製作被迫停下。前兩者共用 TataruPraise 的「製作」情境，第三個走「需要幫忙」。
+                    if (ImGui.Checkbox("Ask Tataru to praise you when endurance mode finishes (requires TataruPraise)".Loc(), ref P.Config.TataruPraiseFinishEndurance))
+                        P.Config.Save();
+
+                    ImGuiComponents.HelpMarker("Said once per endurance run, when it stops on its own - the Craft X counter reached zero, or you ran out of ingredients. Turning endurance off yourself does not count. Uses the same \"製作\" category as the option above, so it works right away. Needs TataruPraise installed with its own master switch on; without it this does nothing at all.".Loc());
+
+                    if (ImGui.Checkbox("Ask Tataru to call for help when crafting is forced to stop (requires TataruPraise)".Loc(), ref P.Config.TataruPraiseCraftNeedHelp))
+                        P.Config.Save();
+
+                    ImGuiComponents.HelpMarker("Said once per run, only when crafting had to stop for a reason you did not ask for - the same situations as the error sound above: five errors within ten seconds, a craft the game says can never succeed, missing the configured food, manuals or medicine with Enforce Consumables on, five failed attempts to start, gear that cannot be repaired (with the \"if unable to repair\" options on), a required item missing from your inventory, a solver that cannot be used during automatic crafting or a failed Raphael solve, or your own \"stop on failure / stop on non-HQ\" rules firing. A paused list does not count as running, so it will not call again until you resume it. Uses TataruPraise's \"需要幫忙\" category. Needs TataruPraise installed with its own master switch on; without it this does nothing at all.".Loc());
+                }
+                ImGui.Unindent();
 
                 if (ImGuiEx.ButtonCtrl("Reset Cosmic Exploration Crafting Configs".Loc()))
                 {

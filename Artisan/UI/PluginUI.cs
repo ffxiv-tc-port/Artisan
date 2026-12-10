@@ -681,6 +681,8 @@ namespace Artisan.UI
                             {
                                 P.Config.RequestToResumeDelay = resumeDelay;
                             }
+                            if (ImGui.IsItemDeactivatedAfterEdit())
+                                P.Config.Save();
                         }
                     }
                 }

@@ -61,6 +61,17 @@ namespace Artisan.UI
             set { if (this.craftingVisible != value) CraftingWindowStateChanged?.Invoke(this, value); this.craftingVisible = value; }
         }
 
+        private static int defaultHiddenColumnsCount = -1;
+        private static string defaultHiddenColumnsLabel = string.Empty;
+
+        private static int CountDefaultHiddenColumns()
+        {
+            var c = P.Config;
+            return (c.DefaultHideInventoryColumn ? 1 : 0) + (c.DefaultHideRetainerColumn ? 1 : 0) + (c.DefaultHideRemainingColumn ? 1 : 0)
+                + (c.DefaultHideCraftableColumn ? 1 : 0) + (c.DefaultHideCraftableCountColumn ? 1 : 0) + (c.DefaultHideCraftItemsColumn ? 1 : 0)
+                + (c.DefaultHideCategoryColumn ? 1 : 0) + (c.DefaultHideGatherLocationColumn ? 1 : 0) + (c.DefaultHideIdColumn ? 1 : 0);
+        }
+
         public PluginUI() : base($"{P.Name} {P.GetType().Assembly.GetName().Version}###Artisan")
         {
             this.RespectCloseHotkey = false;
@@ -1083,32 +1094,53 @@ namespace Artisan.UI
                     if (ImGui.Checkbox("Subtract owned finished products from the ingredient table".Loc(), ref P.Config.SubtractOwnedFinishedProductFromIngredientTable))
                         P.Config.Save();
 
-                    if (ImGui.Checkbox("Default Hide \"Inventory\" Column".Loc(), ref P.Config.DefaultHideInventoryColumn))
-                        P.Config.Save();
+                    // 9 個「預設隱藏某欄」收進一顆按鈕開的彈出框；Open 與 Begin 在同一層 ID 堆疊，標題只在隱藏數變了才重組。
+                    var hiddenDefault = CountDefaultHiddenColumns();
+                    if (hiddenDefault != defaultHiddenColumnsCount)
+                    {
+                        defaultHiddenColumnsCount = hiddenDefault;
+                        defaultHiddenColumnsLabel = (hiddenDefault > 0
+                            ? "Columns hidden by default (?? hidden)".Loc(hiddenDefault)
+                            : "Columns hidden by default".Loc()) + "###ArtisanDefaultHiddenColumns";
+                    }
+                    if (ImGui.Button(defaultHiddenColumnsLabel))
+                        ImGui.OpenPopup("ArtisanDefaultHiddenColumnsPopup");
+                    if (ImGui.BeginPopup("ArtisanDefaultHiddenColumnsPopup"))
+                    {
+                        try
+                        {
+                            if (ImGui.Checkbox("Default Hide \"Inventory\" Column".Loc(), ref P.Config.DefaultHideInventoryColumn))
+                                P.Config.Save();
 
-                    if (ImGui.Checkbox("Default Hide \"Retainers\" Column".Loc(), ref P.Config.DefaultHideRetainerColumn))
-                        P.Config.Save();
+                            if (ImGui.Checkbox("Default Hide \"Retainers\" Column".Loc(), ref P.Config.DefaultHideRetainerColumn))
+                                P.Config.Save();
 
-                    if (ImGui.Checkbox("Default Hide \"Remaining Needed\" Column".Loc(), ref P.Config.DefaultHideRemainingColumn))
-                        P.Config.Save();
+                            if (ImGui.Checkbox("Default Hide \"Remaining Needed\" Column".Loc(), ref P.Config.DefaultHideRemainingColumn))
+                                P.Config.Save();
 
-                    if (ImGui.Checkbox("Default Hide \"Sources\" Column".Loc(), ref P.Config.DefaultHideCraftableColumn))
-                        P.Config.Save();
+                            if (ImGui.Checkbox("Default Hide \"Sources\" Column".Loc(), ref P.Config.DefaultHideCraftableColumn))
+                                P.Config.Save();
 
-                    if (ImGui.Checkbox("Default Hide \"Number Craftable\" Column".Loc(), ref P.Config.DefaultHideCraftableCountColumn))
-                        P.Config.Save();
+                            if (ImGui.Checkbox("Default Hide \"Number Craftable\" Column".Loc(), ref P.Config.DefaultHideCraftableCountColumn))
+                                P.Config.Save();
 
-                    if (ImGui.Checkbox("Default Hide \"Used to Craft\" Column".Loc(), ref P.Config.DefaultHideCraftItemsColumn))
-                        P.Config.Save();
+                            if (ImGui.Checkbox("Default Hide \"Used to Craft\" Column".Loc(), ref P.Config.DefaultHideCraftItemsColumn))
+                                P.Config.Save();
 
-                    if (ImGui.Checkbox("Default Hide \"Category\" Column".Loc(), ref P.Config.DefaultHideCategoryColumn))
-                        P.Config.Save();
+                            if (ImGui.Checkbox("Default Hide \"Category\" Column".Loc(), ref P.Config.DefaultHideCategoryColumn))
+                                P.Config.Save();
 
-                    if (ImGui.Checkbox("Default Hide \"Gathered Zone\" Column".Loc(), ref P.Config.DefaultHideGatherLocationColumn))
-                        P.Config.Save();
+                            if (ImGui.Checkbox("Default Hide \"Gathered Zone\" Column".Loc(), ref P.Config.DefaultHideGatherLocationColumn))
+                                P.Config.Save();
 
-                    if (ImGui.Checkbox("Default Hide \"ID\" Column".Loc(), ref P.Config.DefaultHideIdColumn))
-                        P.Config.Save();
+                            if (ImGui.Checkbox("Default Hide \"ID\" Column".Loc(), ref P.Config.DefaultHideIdColumn))
+                                P.Config.Save();
+                        }
+                        finally
+                        {
+                            ImGui.EndPopup();
+                        }
+                    }
 
                     if (ImGui.Checkbox("Default \"Only show HQ Crafts\" Enabled".Loc(), ref P.Config.DefaultHQCrafts))
                         P.Config.Save();

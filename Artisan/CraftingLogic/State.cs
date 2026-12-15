@@ -32,6 +32,9 @@ public record class CraftState
     public int CraftQualityMin2;
     public int CraftQualityMin3;
     public int CraftRequiredQuality;
+    // 配方表的最大品質（遊戲回報的品質上限）。CraftQualityMax 在有必要品質的配方上被改成門檻，Raphael 解的快取鍵也用它，所以另存。
+    public int CraftQualityCap;
+    public int QualityCeiling => CraftQualityCap > 0 ? CraftQualityCap : CraftQualityMax;
     public int CraftRecommendedCraftsmanship;
     //public int CraftRecommendedControl;
     public float[] CraftConditionProbabilities = { }; // TODO: this assumes that new condition does not depend on prev - this is what my preliminary findings suggest (except for forced transitions)
@@ -39,6 +42,9 @@ public record class CraftState
     public bool IsCosmic;
     public ConditionFlags ConditionFlags;
     public bool MissionHasMaterialMiracle;
+    // 這個宇宙任務給幾次奇蹟之材(來源與校準見 LuminaSheets.MissionMaterialMiracle)。
+    // ⚠️ **只有模擬器用**:實機的次數由 Crafting.MaterialMiracleCharges() 向 DutyActionManager 取。
+    public uint MissionMaterialMiracleCharges;
     public int InitialQuality;
 
     public uint ItemId;
@@ -79,8 +85,17 @@ public record class StepState
     public bool TrainedPerfectionAvailable;
     public bool TrainedPerfectionActive;
     public Skills PrevComboAction;
+    // 下一個上級加工吃得到連擊減價：前一步是觀察，或是「接在加工後面」的中級加工（遊戲不認沒連上的中級加工）。
+    public bool AdvancedTouchComboReady;
     public uint MaterialMiracleCharges;
     public bool MaterialMiracleActive;
+    // 奇蹟之材是**實時**(45 秒)而不是回合數的 buff。
+    // 前瞻模擬沒有時鐘,只能用「還剩幾個動作」當代理,見 Simulator.MaterialMiracleDurationSteps。
+    // 🔑 實機有時鐘:這個欄位由 Crafting 用 Environment.TickCount64 換算後覆蓋掉模擬器的估計值,
+    //    而「有沒有」一律以遊戲狀態列為準(見 Crafting.MaterialMiracleStepsLeftFromClock)。
+    public int MaterialMiracleStepsLeft;
+    // 這場製作放過奇蹟之材（放了之後一路為真）；遊戲不給這個值，實機沿用預測步的值。
+    public bool MaterialMiracleUsed;
     public int ObserveCounter;
 
     public override string ToString() => $"#{Index} {Condition}: {Progress}/{Quality}/{Durability}/{RemainingCP}; {BuffsString()}; Prev={PrevComboAction}{(PrevActionFailed ? " (failed)" : "")}";
@@ -102,9 +117,11 @@ public record class StepState
             sb.Append($", MuMe={MuscleMemoryLeft}");
         if (FinalAppraisalLeft > 0)
             sb.Append($", FA={FinalAppraisalLeft}");
+        if (ExpedienceLeft > 0)
+            sb.Append($", Expedience={ExpedienceLeft}");
         sb.Append($", CO={CarefulObservationLeft}, HS={(HeartAndSoulActive ? "active" : HeartAndSoulAvailable ? "avail" : "none")}");
         sb.Append($", QuickInno:{QuickInnoAvailable}/{QuickInnoLeft}/{InnovationLeft}");
-        sb.Append($", MaterialMiracleActive:{MaterialMiracleActive} / {MaterialMiracleCharges}");
+        sb.Append($", MaterialMiracleActive:{MaterialMiracleActive}({MaterialMiracleStepsLeft}) / {MaterialMiracleCharges}");
         return sb.ToString();
     }
 }

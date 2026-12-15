@@ -12,13 +12,15 @@ using Dalamud.Interface.Windowing;
 using ECommons;
 using ECommons.DalamudServices;
 using ECommons.ImGuiMethods;
-using ImGuiNET;
+using ECommons.LanguageHelpers;
+using Dalamud.Bindings.ImGui;
 using Lumina.Excel.Sheets;
 using PunishLib.ImGuiMethods;
 using System;
 using System.IO;
 using System.Linq;
 using System.Numerics;
+using TcUiKit;
 using ThreadLoadImageHandler = ECommons.ImGuiMethods.ThreadLoadImageHandler;
 
 namespace Artisan.UI
@@ -30,6 +32,14 @@ namespace Artisan.UI
 
         private bool visible = false;
         public OpenWindow OpenWindow { get; set; }
+
+        /// <summary>側欄點選：切換分頁並記成不帶參數的 <c>/artisan</c> 下次要開的分頁。</summary>
+        /// <remarks>刻意不呼叫 Save()：跟著下一次既有存檔寫出即可，沒寫出只是回到總覽。</remarks>
+        private void SelectTab(OpenWindow tab)
+        {
+            OpenWindow = tab;
+            P.Config.LastMainTab = tab;
+        }
 
         public bool Visible
         {
@@ -51,29 +61,52 @@ namespace Artisan.UI
             set { if (this.craftingVisible != value) CraftingWindowStateChanged?.Invoke(this, value); this.craftingVisible = value; }
         }
 
+        private static int defaultHiddenColumnsCount = -1;
+        private static string defaultHiddenColumnsLabel = string.Empty;
+
+        private static int CountDefaultHiddenColumns()
+        {
+            var c = P.Config;
+            return (c.DefaultHideInventoryColumn ? 1 : 0) + (c.DefaultHideRetainerColumn ? 1 : 0) + (c.DefaultHideRemainingColumn ? 1 : 0)
+                + (c.DefaultHideCraftableColumn ? 1 : 0) + (c.DefaultHideCraftableCountColumn ? 1 : 0) + (c.DefaultHideCraftItemsColumn ? 1 : 0)
+                + (c.DefaultHideCategoryColumn ? 1 : 0) + (c.DefaultHideGatherLocationColumn ? 1 : 0) + (c.DefaultHideIdColumn ? 1 : 0);
+        }
+
         public PluginUI() : base($"{P.Name} {P.GetType().Assembly.GetName().Version}###Artisan")
         {
             this.RespectCloseHotkey = false;
-            this.SizeConstraints = new()
-            {
-                MinimumSize = new(250, 100),
-                MaximumSize = new(9999, 9999)
-            };
             P.ws.AddWindow(this);
         }
 
         public override void PreDraw()
         {
+            // Window 套用尺寸時只再乘 GlobalScale；先除掉它，尺寸才會跟著字級走。
+            var gs = ImGuiHelpers.GlobalScale;
+            this.SizeConstraints = new()
+            {
+                MinimumSize = new(250f.Scale() / gs, 100f.Scale() / gs),
+                MaximumSize = new(9999, 9999)
+            };
+
             if (!P.Config.DisableTheme)
             {
                 P.Style.Push();
                 P.StylePushed = true;
             }
 
+            // base.PreDraw() 推入 Dalamud 的每視窗不透明度(ImGuiStyleVar.Alpha)。
+            // 必須推在主題「之後」:StyleModelV1.Push() 自己也推了 Alpha
+            // (本外掛主題 Broken Mountain 的 Alpha = 1.0),先 base 再主題會被主題蓋掉,
+            // 不透明度就靜默失效。
+            base.PreDraw();
         }
 
         public override void PostDraw()
         {
+            // 與 PreDraw 相反順序彈出:ImGui 樣式堆疊是 LIFO,
+            // 且 StyleModel.Pop() 依「計數」彈出而非依名稱,順序錯會還原到錯的值。
+            base.PostDraw();
+
             if (P.StylePushed)
             {
                 P.Style.Pop();
@@ -88,20 +121,6 @@ namespace Artisan.UI
 
         public override void Draw()
         {
-            if (DalamudInfo.IsOnStaging())
-            {
-                var scale = ImGui.GetIO().FontGlobalScale;
-                ImGui.GetIO().FontGlobalScale = scale * 1.5f;
-                using (var f = ImRaii.PushFont(ImGui.GetFont()))
-                {
-                    ImGuiEx.TextWrapped($"听着，兄弟，你现在用的是Dalamud的测试版，遇到任何问题都可能是在Dalamud测试版上特有的，跟Artisan无关。这个插件不是为测试版开发的，所以除非问题出现在Dalamud正式版中，否则别指望我会修复。");
-                    ImGui.Separator();
-
-                    ImGui.Spacing();
-                    ImGui.GetIO().FontGlobalScale = scale;
-                }
-
-            }
             var region = ImGui.GetContentRegionAvail();
             var itemSpacing = ImGui.GetStyle().ItemSpacing;
 
@@ -132,11 +151,11 @@ namespace Artisan.UI
                         {
                             ImGuiEx.LineCentered("###ArtisanLogo", () =>
                             {
-                                ImGui.Image(logo.ImGuiHandle, new(100f.Scale(), 100f.Scale()));
+                                ImGui.Image(logo.Handle, new(100f.Scale(), 100f.Scale()));
                                 if (ImGui.IsItemHovered())
                                 {
                                     ImGui.BeginTooltip();
-                                    ImGui.Text($"真棒！你是第69个发现这个秘密的人。");
+                                    ImGui.Text("You are the 69th person to find this secret. Nice!".Loc());
                                     ImGui.EndTooltip();
                                 }
                             });
@@ -145,65 +164,70 @@ namespace Artisan.UI
                         ImGui.Spacing();
                         ImGui.Separator();
 
-                        if (ImGui.Selectable("插件概述", OpenWindow == OpenWindow.Overview))
+                        if (ImGui.Selectable("Overview".Loc(), OpenWindow == OpenWindow.Overview))
                         {
-                            OpenWindow = OpenWindow.Overview;
+                            SelectTab(OpenWindow.Overview);
                         }
                         ImGui.Spacing();
-                        if (ImGui.Selectable("插件设置", OpenWindow == OpenWindow.Main))
+                        if (ImGui.Selectable("Settings".Loc(), OpenWindow == OpenWindow.Main))
                         {
-                            OpenWindow = OpenWindow.Main;
+                            SelectTab(OpenWindow.Main);
                         }
                         ImGui.Spacing();
-                        if (ImGui.Selectable("耐力模式", OpenWindow == OpenWindow.Endurance))
+                        if (ImGui.Selectable("Endurance".Loc(), OpenWindow == OpenWindow.Endurance))
                         {
-                            OpenWindow = OpenWindow.Endurance;
+                            SelectTab(OpenWindow.Endurance);
                         }
                         ImGui.Spacing();
-                        if (ImGui.Selectable("宏", OpenWindow == OpenWindow.Macro))
+                        if (ImGui.Selectable("Macros".Loc(), OpenWindow == OpenWindow.Macro))
                         {
-                            OpenWindow = OpenWindow.Macro;
+                            SelectTab(OpenWindow.Macro);
                         }
                         ImGui.Spacing();
-                        if (ImGui.Selectable("Raphael 缓存", OpenWindow == OpenWindow.RaphaelCache))
+                        if (ImGui.Selectable("Raphael Cache".Loc(), OpenWindow == OpenWindow.RaphaelCache))
                         {
-                            OpenWindow = OpenWindow.RaphaelCache;
+                            SelectTab(OpenWindow.RaphaelCache);
                         }
                         ImGui.Spacing();
-                        if (ImGui.Selectable("配方分配器", OpenWindow == OpenWindow.Assigner))
+                        if (ImGui.Selectable("Recipe Assigner".Loc(), OpenWindow == OpenWindow.Assigner))
                         {
-                            OpenWindow = OpenWindow.Assigner;
+                            SelectTab(OpenWindow.Assigner);
                         }
                         ImGui.Spacing();
-                        if (ImGui.Selectable("制作清单", OpenWindow == OpenWindow.Lists))
+                        if (ImGui.Selectable("Crafting Lists".Loc(), OpenWindow == OpenWindow.Lists))
                         {
-                            OpenWindow = OpenWindow.Lists;
+                            SelectTab(OpenWindow.Lists);
                         }
                         ImGui.Spacing();
-                        if (ImGui.Selectable("清单生成器", OpenWindow == OpenWindow.SpecialList))
+                        if (ImGui.Selectable("Recipe Search".Loc(), OpenWindow == OpenWindow.RecipeSearch))
                         {
-                            OpenWindow = OpenWindow.SpecialList;
+                            SelectTab(OpenWindow.RecipeSearch);
                         }
                         ImGui.Spacing();
-                        if (ImGui.Selectable("部队工房", OpenWindow == OpenWindow.FCWorkshop))
+                        if (ImGui.Selectable("List Builder".Loc(), OpenWindow == OpenWindow.SpecialList))
                         {
-                            OpenWindow = OpenWindow.FCWorkshop;
+                            SelectTab(OpenWindow.SpecialList);
                         }
                         ImGui.Spacing();
-                        if (ImGui.Selectable("模拟器", OpenWindow == OpenWindow.Simulator))
+                        if (ImGui.Selectable("FC Workshops".Loc(), OpenWindow == OpenWindow.FCWorkshop))
                         {
-                            OpenWindow = OpenWindow.Simulator;
+                            SelectTab(OpenWindow.FCWorkshop);
                         }
                         ImGui.Spacing();
-                        if (ImGui.Selectable("关于", OpenWindow == OpenWindow.About))
+                        if (ImGui.Selectable("Simulator".Loc(), OpenWindow == OpenWindow.Simulator))
                         {
-                            OpenWindow = OpenWindow.About;
+                            SelectTab(OpenWindow.Simulator);
+                        }
+                        ImGui.Spacing();
+                        if (ImGui.Selectable("About".Loc(), OpenWindow == OpenWindow.About))
+                        {
+                            SelectTab(OpenWindow.About);
                         }
 
 
 #if DEBUG
                         ImGui.Spacing();
-                        if (ImGui.Selectable("调试", OpenWindow == OpenWindow.Debug))
+                        if (ImGui.Selectable("DEBUG", OpenWindow == OpenWindow.Debug))
                         {
                             OpenWindow = OpenWindow.Debug;
                         }
@@ -226,6 +250,9 @@ namespace Artisan.UI
                                 break;
                             case OpenWindow.Lists:
                                 CraftingListUI.Draw();
+                                break;
+                            case OpenWindow.RecipeSearch:
+                                RecipeSearchUI.Draw();
                                 break;
                             case OpenWindow.About:
                                 AboutTab.Draw("Artisan");
@@ -278,86 +305,24 @@ namespace Artisan.UI
             {
                 ImGuiEx.LineCentered("###ArtisanTextLogo", () =>
                 {
-                    ImGui.Image(logo.ImGuiHandle, new Vector2(logo.Width, 100f.Scale()));
+                    ImGui.Image(logo.Handle, new Vector2(logo.Width, 100f.Scale()));
                 });
             }
 
             ImGuiEx.LineCentered("###ArtisanOverview", () =>
             {
-                ImGuiEx.TextUnderlined("Artisan - 概述");
+                ImGuiEx.TextUnderlined("Artisan - Overview".Loc());
             });
             ImGui.Spacing();
 
-            ImGuiEx.TextWrapped($"首先感谢你下载我的这个小小的生产插件。自2022年6月以来，我一直在开发Artisan，这是我的一系列插件中的代表作。");
-            ImGuiEx.TextWrapped($"它是免费的，你不应该从其他渠道花钱获取它。");
+            ImGuiEx.TextWrapped("It is free and you should not be paying anyone for it.".Loc());
             ImGui.Spacing();
-            ImGuiEx.TextWrapped($"在开始使用Artisan之前，我们应该先了解一下插件的工作原理。一旦你了解了几个关键因素，Artisan就很容易使用。");
-
-            ImGui.Spacing();
-            ImGuiEx.LineCentered("###ArtisanModes", () =>
-            {
-                ImGuiEx.TextUnderlined("制作模式");
-            });
-            ImGui.Spacing();
-
-            ImGuiEx.TextWrapped($"Artisan具有\"自动制作模式\"该模式仅接受内置解算器给出的建议并且代替你自动操作。" +
-                                " 默认情况下，它会以游戏允许的间隔速度使用制作技能，这比使用游戏内的宏更快。" +
-                                " 使用它并没有绕过任何形式的游戏限制，但如果你打算制作速度慢一些，你可以设置延迟。" +
-                                " 启用此选项不影响Artisan默认使用的建议生成过程。");
-
-            var automode = Path.Combine(Svc.PluginInterface.AssemblyLocation.DirectoryName!, "Images/AutoMode.png");
-
-            if (ThreadLoadImageHandler.TryGetTextureWrap(automode, out var example))
-            {
-                ImGuiEx.LineCentered("###AutoModeExample", () =>
-                {
-                    ImGui.Image(example.ImGuiHandle, new Vector2(example.Width, example.Height));
-                });
-            }
-
-            ImGuiEx.TextWrapped($"如果你没有启用自动模式，你将可以接触另外2种模式：\"半自动模式\"和\"全手动模式\"。" +
-                                $" \"半自动模式\"将在你开始制作作业时，出现在一个弹出的小窗口中。");
-
-            var craftWindowExample = Path.Combine(Svc.PluginInterface.AssemblyLocation.DirectoryName!, "Images/ThemeCraftingWindowExample.png");
-
-            if (ThreadLoadImageHandler.TryGetTextureWrap(craftWindowExample, out example))
-            {
-                ImGuiEx.LineCentered("###CraftWindowExample", () =>
-                {
-                    ImGui.Image(example.ImGuiHandle, new Vector2(example.Width, example.Height));
-                });
-            }
-
-            ImGuiEx.TextWrapped($"通过点击\"执行建议的操作\"按钮，你将使用插件当前建议的制作技能。" +
-                $" 这被认为是半自动的，因为你仍然需要每一步点击一次操作按钮，但不必去热键栏上找到相应的技能。" +
-                $" \"全手动模式\"是通过正常按下热键栏上的技能来执行的。" +
-                $" 默认情况下，你将得到辅助，如果你将技能放在了热键栏上，Artisan会对相应技能进行高亮提示（可以在设置中禁用）。");
-
-            var outlineExample = Path.Combine(Svc.PluginInterface.AssemblyLocation.DirectoryName!, "Images/OutlineExample.png");
-
-            if (ThreadLoadImageHandler.TryGetTextureWrap(outlineExample, out example))
-            {
-                ImGuiEx.LineCentered("###OutlineExample", () =>
-                {
-                    ImGui.Image(example.ImGuiHandle, new Vector2(example.Width, example.Height));
-                });
-            }
+            if (ImGui.Button("Need Help?".Loc()))
+                ImGui.OpenPopup("OverviewHelp");
+            DrawOverviewHelp();
 
             ImGui.Spacing();
-            ImGuiEx.LineCentered("###ArtisanSuggestions", () =>
-            {
-                ImGuiEx.TextUnderlined("解算器/宏");
-            });
-            ImGui.Spacing();
-
-            ImGuiEx.TextWrapped($"默认情况下，Artisan会为你提供下一步制作技能的建议。然而，这个解算器并不完美，它并不能替代一套合适的生产装备。" +
-                $"除了启用Artisan之外，你无需执行任何操作。" +
-                $"\r\n\r\n" +
-                $"如果你正在尝试处理默认解算器无法完成的制作，Artisan允许你构建宏来替代默认解算器。" +
-                $"Artisan宏的好处是不受长度限制，可以在游戏允许的间隔范围内执行宏里的技能，并且还允许设置一些额外的条件在宏运行过程中作出调整。");
-
-            ImGui.Spacing();
-            ImGuiEx.TextUnderlined($"单击此处转到“宏”菜单。");
+            ImGuiEx.TextUnderlined("Click here to be taken to the Macro menu.".Loc());
             if (ImGui.IsItemHovered())
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
@@ -366,41 +331,9 @@ namespace Artisan.UI
             {
                 OpenWindow = OpenWindow.Macro;
             }
-            ImGui.Spacing();
-            ImGuiEx.TextWrapped($"创建宏后，你需要将其分配给配方来使用。这可以通过使用“配方窗口”下拉列表轻松完成。默认情况下，它将附加到游戏内制作笔记窗口的右上角，但可以在设置中取消附加。");
-
-
-            var recipeWindowExample = Path.Combine(Svc.PluginInterface.AssemblyLocation.DirectoryName!, "Images/RecipeWindowExample.png");
-
-            if (ThreadLoadImageHandler.TryGetTextureWrap(recipeWindowExample, out example))
-            {
-                ImGuiEx.LineCentered("###RecipeWindowExample", () =>
-                {
-                    ImGui.Image(example.ImGuiHandle, new Vector2(example.Width, example.Height));
-                });
-            }
-
-
-            ImGuiEx.TextWrapped($"从下拉框中选择已创建的宏。" +
-                $"当你去制作这个物品时，技能建议将被你的宏的内容所取代。");
-
 
             ImGui.Spacing();
-            ImGuiEx.LineCentered("###Endurance", () =>
-            {
-                ImGuiEx.TextUnderlined("耐力模式");
-            });
-            ImGui.Spacing();
-
-            ImGuiEx.TextWrapped($"Artisan具有名为\"耐力模式\"的功能，其实就是\"自动重复模式\"文艺一点的说法。" +
-                $"耐力模式的工作原理是从游戏内制作笔记中选择一个配方并启用该功能。" +
-                $"然后，你的角色会尝试在你有素材的情况下制作该物品的许多次。" +
-                $"\r\n\r\n" +
-                $"其他功能应该是不言自明的，因为耐力模式还可以管理你的食物、药水、手册、维修和制作物品之间的素材提取的使用。" +
-                $"装备修理功能仅支持使用暗物质，不支持使用修理NPC。");
-
-            ImGui.Spacing();
-            ImGuiEx.TextUnderlined($"单击此处进入耐力菜单。");
+            ImGuiEx.TextUnderlined("Click here to be taken to the Endurance menu.".Loc());
             if (ImGui.IsItemHovered())
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
@@ -411,18 +344,7 @@ namespace Artisan.UI
             }
 
             ImGui.Spacing();
-            ImGuiEx.LineCentered("###Lists", () =>
-            {
-                ImGuiEx.TextUnderlined("制作清单");
-            });
-            ImGui.Spacing();
-
-            ImGuiEx.TextWrapped($"Artisan还能够生成一个物品清单，并让它开始自动制作清单内的每个物品。" +
-                $"制作清单有很多强大的工具来简化从素材到最终产品的过程。" +
-                $"它还支持在Artisan和Teamcraft之间导入导出。");
-
-            ImGui.Spacing();
-            ImGuiEx.TextUnderlined($"单击此处进入制作清单菜单。");
+            ImGuiEx.TextUnderlined("Click here to be taken to the Crafting List menu.".Loc());
             if (ImGui.IsItemHovered())
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
@@ -435,13 +357,13 @@ namespace Artisan.UI
             ImGui.Spacing();
             ImGuiEx.LineCentered("###Questions", () =>
             {
-                ImGuiEx.TextUnderlined("有其他疑问吗？");
+                ImGuiEx.TextUnderlined("Got Questions?".Loc());
             });
             ImGui.Spacing();
 
-            ImGuiEx.TextWrapped($"如果您对此处未概述的内容有疑问，可以访问我们的");
+            ImGuiEx.TextWrapped("If you have questions about things not outlined here, you can drop a question in our".Loc());
             ImGui.SameLine(ImGui.GetCursorPosX(), 1.5f);
-            ImGuiEx.TextUnderlined($"Discord服务器");
+            ImGuiEx.TextUnderlined("Discord server.".Loc());
             if (ImGui.IsItemHovered())
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
@@ -451,9 +373,9 @@ namespace Artisan.UI
                 }
             }
 
-            ImGuiEx.TextWrapped($"你也可以来我们的");
+            ImGuiEx.TextWrapped("You can also raise issues on our".Loc());
             ImGui.SameLine(ImGui.GetCursorPosX(), 2f);
-            ImGuiEx.TextUnderlined($"Github页面");
+            ImGuiEx.TextUnderlined("Github page.".Loc());
             if (ImGui.IsItemHovered())
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
@@ -466,10 +388,144 @@ namespace Artisan.UI
 
         }
 
+        // 概觀的教學長文（含示意圖）收在說明視窗；分頁上只留免費聲明、說明按鈕、各功能入口與問題回報連結。
+        private void DrawOverviewHelp()
+        {
+            using var help = TcUi.BeginHelpWindow("OverviewHelp", "Close Help".Loc());
+            if (!help.Open)
+                return;
+            // 內文含圖、比螢幕還高：放進固定高度的捲動區，關閉鈕才不會被推出畫面外。
+            ImGui.BeginChild("###OverviewHelpBody", new Vector2(0, ImGui.GetIO().DisplaySize.Y * 0.7f));
+            try
+            {
+                ImGuiEx.TextWrapped("I would first like to thank you for downloading my little crafting plugin. I have been working on Artisan consistently since June 2022 and it's my magnum opus of a plugin.".Loc());
+                ImGui.Spacing();
+                ImGuiEx.TextWrapped("Before you get started with Artisan, we should go over a few things about how the plugin works. Artisan is simple to use once you understand a few key factors.".Loc());
+
+                ImGui.Spacing();
+                ImGuiEx.LineCentered("###ArtisanModes", () =>
+                {
+                    ImGuiEx.TextUnderlined("Crafting Modes".Loc());
+                });
+                ImGui.Spacing();
+
+                ImGuiEx.TextWrapped(("Artisan features an \"Automatic Action Execution Mode\" which merely takes the suggestions provided to it and performs the action on your behalf." +
+                                    " By default, this will fire as fast as the game allows, which is faster than normal macros." +
+                                    " You are not bypassing any sort of game restrictions doing this, however you can set a delay should you choose to." +
+                                    " Enabling this has nothing to do with the suggestion making process Artisan uses by default.").Loc());
+
+                var automode = Path.Combine(Svc.PluginInterface.AssemblyLocation.DirectoryName!, "Images/AutoMode.png");
+
+                if (ThreadLoadImageHandler.TryGetTextureWrap(automode, out var example))
+                {
+                    ImGuiEx.LineCentered("###AutoModeExample", () =>
+                    {
+                        ImGui.Image(example.Handle, new Vector2(example.Width, example.Height));
+                    });
+                }
+
+                ImGuiEx.TextWrapped(("If you do not have the automatic mode enabled, you will have access to 2 more modes. \"Semi-Manual Mode\" and \"Full Manual\"." +
+                                    " \"Semi-Manual Mode\" will appear in a small pop-up window when you start crafting.").Loc());
+
+                var craftWindowExample = Path.Combine(Svc.PluginInterface.AssemblyLocation.DirectoryName!, "Images/ThemeCraftingWindowExample.png");
+
+                if (ThreadLoadImageHandler.TryGetTextureWrap(craftWindowExample, out example))
+                {
+                    ImGuiEx.LineCentered("###CraftWindowExample", () =>
+                    {
+                        ImGui.Image(example.Handle, new Vector2(example.Width, example.Height));
+                    });
+                }
+
+                ImGuiEx.TextWrapped(("By clicking the \"Execute recommended action\" button, you are instructing the plugin to perform the suggestion it has recommended." +
+                    " This considered semi-manual as you still have to click each action, but you don't have to worry about finding them on your hotbars." +
+                    " \"Full-Manual\" mode is performed by pressing the buttons on your hotbar as normal." +
+                    " You are provided with an aid by default as Artisan will highlight the action on your hotbar if it is slotted. (This can be disabled in the settings)").Loc());
+
+                var outlineExample = Path.Combine(Svc.PluginInterface.AssemblyLocation.DirectoryName!, "Images/OutlineExample.png");
+
+                if (ThreadLoadImageHandler.TryGetTextureWrap(outlineExample, out example))
+                {
+                    ImGuiEx.LineCentered("###OutlineExample", () =>
+                    {
+                        ImGui.Image(example.Handle, new Vector2(example.Width, example.Height));
+                    });
+                }
+                ImGui.Spacing();
+                ImGuiEx.LineCentered("###ArtisanSuggestions", () =>
+                {
+                    ImGuiEx.TextUnderlined("Solvers/Macros".Loc());
+                });
+                ImGui.Spacing();
+
+                ImGuiEx.TextWrapped(("Artisan by default will provide you with suggestions on what your next crafting step should be. This solver is not perfect however and it is definitely not a substitute for having appropriate gear. " +
+                    "You do not need to do anything to enable this behaviour other than have Artisan enabled. " +
+                    "\n\n" +
+                    "If you are trying to tackle a craft that the default solver cannot craft, Artisan allows you to build macros which can be used as the suggestions instead of the default solver. " +
+                    "Artisan macros have the benefit of not being restricted in length, can fire off as fast as the game allows and also allows some additional options to tweak on the fly.").Loc());
+                ImGui.Spacing();
+                ImGuiEx.TextWrapped("Once you have created a macro, you will have to assign it to a recipe. This is easily accomplished by using the Recipe Window dropdown. By default, this is attached to the top right of the in-game crafting log window but can be unattached in the settings.".Loc());
+
+
+                var recipeWindowExample = Path.Combine(Svc.PluginInterface.AssemblyLocation.DirectoryName!, "Images/RecipeWindowExample.png");
+
+                if (ThreadLoadImageHandler.TryGetTextureWrap(recipeWindowExample, out example))
+                {
+                    ImGuiEx.LineCentered("###RecipeWindowExample", () =>
+                    {
+                        ImGui.Image(example.Handle, new Vector2(example.Width, example.Height));
+                    });
+                }
+
+
+                ImGuiEx.TextWrapped(("Select a macro you have created from the dropdown box. " +
+                    "When you go to craft this item, the suggestions will be replaced by the contents of your macro.").Loc());
+
+                ImGui.Spacing();
+                ImGuiEx.LineCentered("###Endurance", () =>
+                {
+                    ImGuiEx.TextUnderlined("Endurance".Loc());
+                });
+                ImGui.Spacing();
+
+                ImGuiEx.TextWrapped(("Artisan has a mode titled \"Endurance Mode\" which is basically a fancier way of saying \"Auto-repeat mode\" which will continually try to craft the same item for you. " +
+                    "Endurance Mode works by selecting a recipe from the in-game crafting log and enabling the feature. " +
+                    "Your character will then attempt to keep crafting that item as many times as you have materials for it. " +
+                    "\n\n" +
+                    "The other features should hopefully be self-explanatory as Endurance Mode can also manage the usage of your food, potions, manuals, repairs and materia extraction between crafts. " +
+                    "The repair feature only supports repairing with dark matter and does not support repair NPCs.").Loc());
+
+                ImGui.Spacing();
+                ImGuiEx.LineCentered("###Lists", () =>
+                {
+                    ImGuiEx.TextUnderlined("Crafting Lists".Loc());
+                });
+                ImGui.Spacing();
+
+                ImGuiEx.TextWrapped(("Artisan also has the ability to create a list of items and have it start crafting each of them, one after another, automatically. " +
+                    "Crafting lists have a lot of powerful tools to streamline the process of going from materials to final products. " +
+                    "It also supports importing and exporting to Teamcraft.").Loc());
+            }
+            finally
+            {
+                ImGui.EndChild();
+            }
+        }
+
+        private static string DelicateFinisherHelp()
+            => "When the solver's next action is a progress-only synthesis that completes the craft, ?? is used instead if it also completes progress, you have the CP and quality is below max: the craft still finishes (even if durability runs out on that step), with extra quality. Every earlier step stays the same, so whether the craft completes is unaffected. Applies to every solver (including Raphael and macros) except the Progress Only solver, and not to normal recipes when Max Quality% is 0. Offline measurement: never triggers with the expert solver on the 742-type expert recipes (200,000 crafts; its CP is normally spent by then); with the standard solver on Cosmic Exploration recipes at lower stats it triggers in 0.4~4.8% of crafts, adding about 700 quality on those. Each time it triggers, one line is written to the log. Off: as before.".Loc(
+                Skills.DelicateSynthesis.NameOfAction());
+
         public static void DrawMainWindow()
         {
-            ImGui.TextWrapped($"在这里，你可以修改一些影响使用Artisan的设置。其中有些设置可以在制作过程中开关。");
-            ImGui.TextWrapped($"要使用Artisan的技能建议高亮提示，请将你已解锁的每个技能放入可见的热键栏。");
+            ImGui.TextUnformatted("Settings".Loc());
+            if (TcUi.InfoMarker())
+            {
+                using var tip = TcUi.BeginTooltip();
+                ImGui.TextUnformatted("Here you can change some settings Artisan will use. Some of these can also be toggled during a craft.".Loc());
+                ImGui.Spacing();
+                ImGui.TextUnformatted("In order to use Artisan's manual highlight, please slot every crafting action you have unlocked to a visible hotbar.".Loc());
+            }
             bool autoEnabled = P.Config.AutoMode;
             bool delayRec = P.Config.DelayRecommendation;
             bool failureCheck = P.Config.DisableFailurePrediction;
@@ -484,220 +540,316 @@ namespace Artisan.UI
 
             ImGui.Separator();
 
-            if (ImGui.CollapsingHeader("常规设置"))
+            if (ImGui.CollapsingHeader("General Settings".Loc()))
             {
-                if (ImGui.Checkbox("自动制作模式", ref autoEnabled))
+                if (ImGui.Checkbox("Automatic Action Execution Mode".Loc(), ref autoEnabled))
                 {
-                    P.Config.AutoMode = autoEnabled;
+                    P.Config.SetAutoMode(autoEnabled);
                     P.Config.Save();
                 }
-                ImGuiComponents.HelpMarker($"自动使用内置解算器建议的每个技能。");
+                ImGuiComponents.HelpMarker("Automatically use each recommended action.".Loc());
                 if (autoEnabled)
                 {
-                    if (ImGui.Checkbox($"重复宏延迟", ref P.Config.ReplicateMacroDelay))
+                    if (ImGui.Checkbox("Replicate Macro Delay".Loc(), ref P.Config.ReplicateMacroDelay))
                     {
                         P.Config.Save();
                     }
 
+                    if (ImGui.Checkbox("Replicate Macro Delay When Other Players Are Nearby".Loc(), ref P.Config.ReplicateMacroDelayWhenPlayersNearby))
+                    {
+                        P.Config.Save();
+                    }
+                    ImGuiComponents.HelpMarker("While the game has any other player character loaded around you, Artisan temporarily uses the macro delay (2-3 seconds per action) instead of your execution delay. Party members count too, and there is no distance limit beyond what the game has loaded. When nobody else is around, your execution delay is used. Has no effect while Replicate Macro Delay is on.".Loc());
+
                     if (!P.Config.ReplicateMacroDelay)
                     {
                         var delay = P.Config.AutoDelay;
-                        ImGui.PushItemWidth(200);
-                        if (ImGui.SliderInt("运行延迟（毫秒）###ActionDelay", ref delay, 0, 1000))
+                        ImGui.PushItemWidth(200f.Scale());
+                        if (ImGui.SliderInt("Execution Delay (ms)".Loc() + "###ActionDelay", ref delay, 0, 1000))
                         {
                             if (delay < 0) delay = 0;
                             if (delay > 1000) delay = 1000;
 
                             P.Config.AutoDelay = delay;
+                        }
+                        // 0～1000 的滑桿快速拖過去，每畫格都會跨過好幾個整數而回傳 true，
+                        // 存檔留在區塊內等於以幀率同步寫磁碟。數值照樣即時套用，只把存檔延到放手時。
+                        if (ImGui.IsItemDeactivatedAfterEdit())
+                            P.Config.Save();
+                    }
+                }
+
+                if (ImGui.Checkbox("Finish with ?? when quality is not maxed and it also completes progress".Loc(Skills.DelicateSynthesis.NameOfAction()), ref P.Config.DelicateSynthesisFinisher))
+                    P.Config.Save();
+                if (TcUi.InfoMarker())
+                    TcUi.Tooltip(DelicateFinisherHelp());
+
+                if (ImGui.Checkbox("Take Over the Synthesize Buttons When Clicked Manually".Loc(), ref P.Config.TakeOverManualCraftButtons))
+                    P.Config.Save();
+
+                ImGuiComponents.HelpMarker("When you click Synthesize, Quick Synthesis or Trial Synthesis in the Crafting Log (or Synthesize in the Cosmic Exploration recipe notebook) yourself, Artisan first switches job, equips required items and uses food, medicine and manuals, then starts the craft. Turn this off to leave those buttons to the game. Endurance, lists and crafts requested by other plugins are not affected.".Loc());
+
+                if (ImGui.Checkbox("Disable Automatically Equipping Required Items for Crafts".Loc(), ref P.Config.DontEquipItems))
+                    P.Config.Save();
+
+                // 較少調的選項分四組收起；組內保持原順序，說明裡「上面那個」的指涉都在同組。
+                ImGui.Indent();
+                if (ImGui.CollapsingHeader("Consumables###ArtisanGeneralConsumables".Loc()))
+                {
+                    bool requireFoodPot = P.Config.AbortIfNoFoodPot;
+                    if (ImGui.Checkbox("Enforce Consumables".Loc(), ref requireFoodPot))
+                    {
+                        P.Config.AbortIfNoFoodPot = requireFoodPot;
+                        P.Config.Save();
+                    }
+                    ImGuiComponents.HelpMarker("Artisan will require the configured food, manuals or medicine and refuse to craft if it cannot be found.".Loc());
+
+                    if (ImGui.Checkbox("Warn When Consumables Are Missing".Loc(), ref P.Config.WarnIfNoFoodPot))
+                    {
+                        P.Config.Save();
+                    }
+                    ImGuiComponents.HelpMarker("Says once in chat which configured food, manual or medicine is not in your inventory, then crafts anyway. Artisan never buys anything for you.".Loc());
+
+                    if (ImGui.Checkbox("Use Consumables for Trial Crafts".Loc(), ref P.Config.UseConsumablesTrial))
+                    {
+                        P.Config.Save();
+                    }
+
+                    if (ImGui.Checkbox("Use Consumables for Quick Synth Crafts".Loc(), ref P.Config.UseConsumablesQuickSynth))
+                    {
+                        P.Config.Save();
+                    }
+
+                    ImGui.Indent();
+                    if (ImGui.CollapsingHeader("Default Consumables".Loc()))
+                    {
+                        bool changed = false;
+                        changed |= P.Config.DefaultConsumables.DrawFood();
+                        changed |= P.Config.DefaultConsumables.DrawPotion();
+                        changed |= P.Config.DefaultConsumables.DrawManual();
+                        changed |= P.Config.DefaultConsumables.DrawSquadronManual();
+
+                        if (changed)
+                        {
                             P.Config.Save();
                         }
                     }
+                    ImGui.Unindent();
                 }
-
-                bool requireFoodPot = P.Config.AbortIfNoFoodPot;
-                if (ImGui.Checkbox("强制使用消耗品", ref requireFoodPot))
+                if (ImGui.CollapsingHeader("Repair###ArtisanGeneralRepair".Loc()))
                 {
-                    P.Config.AbortIfNoFoodPot = requireFoodPot;
-                    P.Config.Save();
-                }
-                ImGuiComponents.HelpMarker("Artisan将自动使用设置好的食物、指南或药品，如果找不到，则拒绝制作。");
-
-                if (ImGui.Checkbox("在制作练习时使用消耗品", ref P.Config.UseConsumablesTrial))
-                {
-                    P.Config.Save();
-                }
-
-                if (ImGui.Checkbox("在简易制作作业时使用消耗品", ref P.Config.UseConsumablesQuickSynth))
-                {
-                    P.Config.Save();
-                }
-
-                ImGui.Indent();
-                if (ImGui.CollapsingHeader("默认消耗品"))
-                {
-                    bool changed = false;
-                    changed |= P.Config.DefaultConsumables.DrawFood();
-                    changed |= P.Config.DefaultConsumables.DrawPotion();
-                    changed |= P.Config.DefaultConsumables.DrawManual();
-                    changed |= P.Config.DefaultConsumables.DrawSquadronManual();
-
-                    if (changed)
+                    if (ImGui.Checkbox("Prioritize NPC repairs above self-repairs".Loc(), ref P.Config.PrioritizeRepairNPC))
                     {
                         P.Config.Save();
                     }
+
+                    ImGuiComponents.HelpMarker("When repairing, if a repair NPC is nearby it will try to repair with them instead of self-repairs. Will still try to use self-repairs if no NPC is found and you have the required levels to repair.".Loc());
+
+                    if (ImGui.Checkbox("Disable Endurance if unable to repair".Loc(), ref P.Config.DisableEnduranceNoRepair))
+                        P.Config.Save();
+
+                    ImGuiComponents.HelpMarker("Once you hit the repair threshold, if you're unable to repair either yourself or through an NPC, disable Endurance.".Loc());
+
+                    if (ImGui.Checkbox("Pause lists if unable to repair".Loc(), ref P.Config.DisableListsNoRepair))
+                        P.Config.Save();
+
+                    ImGuiComponents.HelpMarker("Once you hit the repair threshold, if you're unable to repair either yourself or through an NPC, pause the current list.".Loc());
                 }
-                ImGui.Unindent();
-
-                if (ImGui.Checkbox($"优先使用修理工而不是自己修理", ref P.Config.PrioritizeRepairNPC))
+                if (ImGui.CollapsingHeader("Duty Finder###ArtisanGeneralDutyFinder".Loc()))
                 {
-                    P.Config.Save();
-                }
+                    bool requestStop = P.Config.RequestToStopDuty;
+                    bool requestResume = P.Config.RequestToResumeDuty;
+                    int resumeDelay = P.Config.RequestToResumeDelay;
 
-                ImGuiComponents.HelpMarker("自动修理时，优先尝试利用附近的修理工进行修理，如果没有找到修理工，并且你满足修理所需的条件，尝试自己修理。");
-
-                if (ImGui.Checkbox($"无法修理时，禁用耐久模式", ref P.Config.DisableEnduranceNoRepair))
-                    P.Config.Save();
-
-                ImGuiComponents.HelpMarker($"一旦达到修理阈值，如果你自己或通过NPC都无法进行修理，自动禁用耐久模式。");
-
-                if (ImGui.Checkbox($"无法修理时暂停制作清单进度", ref P.Config.DisableListsNoRepair))
-                    P.Config.Save();
-
-                ImGuiComponents.HelpMarker($"一旦达到修理阈值，如果你自己或通过NPC都无法进行修理，自动暂停当前清单进度。");
-
-                bool requestStop = P.Config.RequestToStopDuty;
-                bool requestResume = P.Config.RequestToResumeDuty;
-                int resumeDelay = P.Config.RequestToResumeDelay;
-
-                if (ImGui.Checkbox("在任务进入出发准备时，自动关闭耐力模式或暂停清单制作。", ref requestStop))
-                {
-                    P.Config.RequestToStopDuty = requestStop;
-                    P.Config.Save();
-                }
-
-                if (requestStop)
-                {
-                    if (ImGui.Checkbox("在离开副本后，自动恢复关闭耐力模式或暂停清单制作。", ref requestResume))
+                    if (ImGui.Checkbox("Have Artisan turn off Endurance / pause lists when Duty Finder is ready".Loc(), ref requestStop))
                     {
-                        P.Config.RequestToResumeDuty = requestResume;
+                        P.Config.RequestToStopDuty = requestStop;
                         P.Config.Save();
                     }
 
-                    if (requestResume)
+                    if (requestStop)
                     {
-                        if (ImGui.SliderInt("延迟恢复（秒）", ref resumeDelay, 5, 60))
+                        if (ImGui.Checkbox("Have Artisan resume Endurance / unpause lists after leaving Duty".Loc(), ref requestResume))
                         {
-                            P.Config.RequestToResumeDelay = resumeDelay;
+                            P.Config.RequestToResumeDuty = requestResume;
+                            P.Config.Save();
+                        }
+
+                        if (requestResume)
+                        {
+                            if (ImGui.SliderInt("Delay to resume (seconds)".Loc(), ref resumeDelay, 5, 60))
+                            {
+                                P.Config.RequestToResumeDelay = resumeDelay;
+                            }
+                            if (ImGui.IsItemDeactivatedAfterEdit())
+                                P.Config.Save();
                         }
                     }
                 }
-
-                if (ImGui.Checkbox("禁止自动装备制作所需物品。", ref P.Config.DontEquipItems))
-                    P.Config.Save();
-
-                if (ImGui.Checkbox("耐力模式制作完成后播放提示音", ref P.Config.PlaySoundFinishEndurance))
-                    P.Config.Save();
-
-                if (ImGui.Checkbox($"清单制作完成后播放提示音", ref P.Config.PlaySoundFinishList))
-                    P.Config.Save();
-
-                if (P.Config.PlaySoundFinishEndurance || P.Config.PlaySoundFinishList)
+                if (ImGui.CollapsingHeader("Completion and error notifications###ArtisanGeneralNotifications".Loc()))
                 {
-                    if (ImGui.SliderFloat("音量", ref P.Config.SoundVolume, 0f, 1f, "%.2f"))
+                    if (ImGui.Checkbox("Show Craft X Completed Message in Chat When Endurance Ends".Loc(), ref P.Config.ChatOnEnduranceComplete))
                         P.Config.Save();
-                }
 
-                if (ImGuiEx.ButtonCtrl("Reset Cosmic Exploration Crafting Configs"))
+                    ImGuiComponents.HelpMarker("When off, the message is only written to the log. The sound and TataruPraise notification are not affected.".Loc());
+
+                    if (ImGui.Checkbox("Play Sound After Endurance Is Complete".Loc(), ref P.Config.PlaySoundFinishEndurance))
+                        P.Config.Save();
+
+                    if (ImGui.Checkbox("Play Sound After List Is Complete".Loc(), ref P.Config.PlaySoundFinishList))
+                        P.Config.Save();
+
+                    if (ImGui.Checkbox("Play Sound After Crafting Has Errored".Loc(), ref P.Config.PlaySoundError))
+                        P.Config.Save();
+
+                    ImGuiComponents.HelpMarker("Plays when crafting has to stop for a reason you did not ask for and needs you: five error messages within ten seconds, an error meaning the craft cannot go ahead (full inventory, missing materials or crystals, level or stats too low and so on), missing the configured food, manuals or medicine with Enforce Consumables on, five failed attempts to start, gear that cannot be repaired (with the \"if unable to repair\" options on), a required item missing from your inventory, a solver that cannot be used during automatic crafting or a failed Raphael solve, or your own \"stop on failure / stop on non-HQ\" rules firing. Finishing normally and stopping it yourself do not count; running out of materials in endurance counts as finishing. Plays at most once every 30 seconds.".Loc());
+
+                    if (P.Config.PlaySoundFinishEndurance || P.Config.PlaySoundFinishList || P.Config.PlaySoundError)
+                    {
+                        ImGui.SliderFloat("Sound Volume".Loc(), ref P.Config.SoundVolume, 0f, 1f, "%.2f");
+                        if (ImGui.IsItemDeactivatedAfterEdit())
+                            P.Config.Save();
+                    }
+
+                    // 放在音效那幾項後面而不是中間：上面那個音量滑桿是那幾個勾選的附屬控制項，
+                    // 插進去會把滑桿跟它的來源拆開。
+                    if (ImGui.Checkbox("Ask Tataru to praise you when a list is complete (requires TataruPraise)".Loc(), ref P.Config.TataruPraiseFinishList))
+                        P.Config.Save();
+
+                    ImGuiComponents.HelpMarker("Needs the TataruPraise plugin installed and its own master switch turned on. Without it this option does nothing at all - no error, no sound.".Loc());
+
+                    // 📌 這兩項與上面那個「清單完成」是三件不同的事：清單跑完、耐力模式跑完、
+                    //    以及製作被迫停下。前兩者共用 TataruPraise 的「製作」情境，第三個走「需要幫忙」。
+                    if (ImGui.Checkbox("Ask Tataru to praise you when endurance mode finishes (requires TataruPraise)".Loc(), ref P.Config.TataruPraiseFinishEndurance))
+                        P.Config.Save();
+
+                    ImGuiComponents.HelpMarker("Said once per endurance run, when it stops on its own - the Craft X counter reached zero, or you ran out of ingredients. Turning endurance off yourself does not count. Uses the same \"製作\" category as the option above, so it works right away. Needs TataruPraise installed with its own master switch on; without it this does nothing at all.".Loc());
+
+                    if (ImGui.Checkbox("Ask Tataru to call for help when crafting is forced to stop (requires TataruPraise)".Loc(), ref P.Config.TataruPraiseCraftNeedHelp))
+                        P.Config.Save();
+
+                    ImGuiComponents.HelpMarker("Said once per run, only when crafting had to stop for a reason you did not ask for - the same situations as the error sound above: five errors within ten seconds, a craft the game says can never succeed, missing the configured food, manuals or medicine with Enforce Consumables on, five failed attempts to start, gear that cannot be repaired (with the \"if unable to repair\" options on), a required item missing from your inventory, a solver that cannot be used during automatic crafting or a failed Raphael solve, or your own \"stop on failure / stop on non-HQ\" rules firing. A paused list does not count as running, so it will not call again until you resume it. Uses TataruPraise's \"需要幫忙\" category. Needs TataruPraise installed with its own master switch on; without it this does nothing at all.".Loc());
+                }
+                ImGui.Unindent();
+
+                if (ImGuiEx.ButtonCtrl("Reset Cosmic Exploration Crafting Configs".Loc()))
                 {
+                    // c.Key 是使用者設定檔裡累積下來的配方 ID，不保證還存在於本地資料表：
+                    // 台服的 Recipe 表不連續（0..6407 與 30000..38000 之間有一段兩萬多的空洞），
+                    // 裸 GetRow 命中空洞就擲例外，而這段在 Draw 裡。
+                    // 查不到的項目「保留而不刪」：這裡是「重設宇宙探索設定」，把一筆讀不到的
+                    // 設定當成宇宙配方刪掉是猜測，留著並記一筆 Information 讓它可被回報。
+                    var recipeSheet = Svc.Data.GetExcelSheet<Recipe>();
                     var copy = P.Config.RecipeConfigs;
                     foreach (var c in copy)
                     {
-                        if (Svc.Data.GetExcelSheet<Recipe>().GetRow(c.Key).Number == 0)
+                        if (!recipeSheet.TryGetRow(c.Key, out var recipeRow))
+                        {
+                            Svc.Log.Information($"[Artisan] 設定檔中的配方 ID {c.Key} 不存在於本地 Recipe 資料表，重設宇宙探索設定時略過該筆。");
+                            continue;
+                        }
+                        if (recipeRow.Number == 0)
                             P.Config.RecipeConfigs.Remove(c.Key);
                     }
                 }
             }
-            if (ImGui.CollapsingHeader("宏设置"))
+            if (ImGui.CollapsingHeader("Macro Settings".Loc()))
             {
-                if (ImGui.Checkbox("如果无法使用那个技能，则跳过那一步。", ref P.Config.SkipMacroStepIfUnable))
+                if (ImGui.Checkbox("Skip Macro Steps if Unable To Use Action".Loc(), ref P.Config.SkipMacroStepIfUnable))
                     P.Config.Save();
 
-                if (ImGui.Checkbox($"阻止Artisan在宏完成后继续。", ref P.Config.DisableMacroArtisanRecommendation))
+                if (ImGui.Checkbox("Skip ?? when the condition is already ?? / ?? and the next step is ?? / ?? / ??".Loc(Skills.HeartAndSoul.NameOfAction(), CraftingLogic.CraftData.Condition.Good.ToLocalizedString(), CraftingLogic.CraftData.Condition.Excellent.ToLocalizedString(),
+                    Skills.IntensiveSynthesis.NameOfAction(), Skills.PreciseTouch.NameOfAction(), Skills.TricksOfTrade.NameOfAction()), ref P.Config.SkipHeartAndSoulWhenGood))
+                    P.Config.Save();
+
+                if (ImGui.Checkbox("Prevent Artisan from Continuing After Macro Finishes".Loc(), ref P.Config.DisableMacroArtisanRecommendation))
                     P.Config.Save();
             }
-            if (ImGui.CollapsingHeader("解算器设置"))
+            if (ImGui.CollapsingHeader("Standard Recipe Solver Settings".Loc()))
             {
-                if (ImGui.Checkbox($"使用 {Skills.TricksOfTrade.NameOfAction()} - {LuminaSheets.AddonSheet[227].Text.ToString()}", ref useTricksGood))
+                if (ImGui.Checkbox("Use ?? - ??".Loc(Skills.TricksOfTrade.NameOfAction(), LuminaSheets.AddonSheet[227].Text.ToString()), ref useTricksGood))
                 {
                     P.Config.UseTricksGood = useTricksGood;
                     P.Config.Save();
                 }
                 ImGui.SameLine();
-                if (ImGui.Checkbox($"使用 {Skills.TricksOfTrade.NameOfAction()} - {LuminaSheets.AddonSheet[228].Text.ToString()}", ref useTricksExcellent))
+                if (ImGui.Checkbox("Use ?? - ??".Loc(Skills.TricksOfTrade.NameOfAction(), LuminaSheets.AddonSheet[228].Text.ToString()), ref useTricksExcellent))
                 {
                     P.Config.UseTricksExcellent = useTricksExcellent;
                     P.Config.Save();
                 }
-                ImGuiComponents.HelpMarker($"这两个选项允许你在出现“{LuminaSheets.AddonSheet[227].Text.ToString}”或“{LuminaSheets.AddonSheet[228].Text.ToString}”状态时优先使用“{Skills.TricksOfTrade.NameOfAction()}”。\n\n这将替代{Skills.PreciseTouch.NameOfAction()}和{Skills.IntensiveSynthesis.NameOfAction()}的使用时机。\n\n不管如何设置，在学会前或特定状况下仍将使用{Skills.TricksOfTrade.NameOfAction()}。");
-                if (ImGui.Checkbox("使用专家技能", ref useSpecialist))
+                if (TcUi.InfoMarker())
+                    TcUi.Tooltip("These 2 options allow you to make ?? a priority when condition is ?? or ??.\n\nThis will replace ?? & ?? usage.\n\n?? will still be used before learning these or under certain circumstances regardless of settings.".Loc(Skills.TricksOfTrade.NameOfAction(), LuminaSheets.AddonSheet[227].Text.ToString(), LuminaSheets.AddonSheet[228].Text.ToString(), Skills.PreciseTouch.NameOfAction(), Skills.IntensiveSynthesis.NameOfAction(), Skills.TricksOfTrade.NameOfAction()));
+                if (ImGui.Checkbox("Use Specialist Actions".Loc(), ref useSpecialist))
                 {
                     P.Config.UseSpecialist = useSpecialist;
                     P.Config.Save();
                 }
-                ImGuiComponents.HelpMarker("若当前职业有专家认证，使用消耗“能工巧匠图纸”道具的技能。\n“设计变动”将会取代“观察”。");
-                ImGui.TextWrapped("最大品质%%");
-                ImGuiComponents.HelpMarker($"一旦品质达到以下百分比，Artisan将会专注于推动进展。");
+                ImGuiComponents.HelpMarker("If the current job is a specialist, spends any Crafter's Delineation you may have.\nCareful Observation replaces Observe.\nHeart and Soul will be used for an early Precise Touch.".Loc());
+                ImGui.TextWrapped("Max Quality%%".Loc());
+                ImGuiComponents.HelpMarker("Once quality has reached the below percentage, Artisan will focus on progress only.".Loc());
                 if (ImGui.SliderInt("###SliderMaxQuality", ref maxQuality, 0, 100, $"%d%%"))
                 {
                     P.Config.MaxPercentage = maxQuality;
-                    P.Config.Save();
                 }
+                if (ImGui.IsItemDeactivatedAfterEdit())
+                    P.Config.Save();
 
-                ImGui.Text($"收藏品收藏价值断点");
-                ImGuiComponents.HelpMarker("一旦收藏品达到以下断点，解算器将停止推进品质。");
+                ImGui.Text("Collectible Threshold Breakpoint".Loc());
+                ImGuiComponents.HelpMarker("The solver will stop going for quality once a collectible has hit a certain breakpoint.".Loc());
 
-                if (ImGui.RadioButton($"低档", P.Config.SolverCollectibleMode == 1))
+                if (ImGui.RadioButton("Minimum".Loc(), P.Config.SolverCollectibleMode == 1))
                 {
                     P.Config.SolverCollectibleMode = 1;
                     P.Config.Save();
                 }
                 ImGui.SameLine();
-                if (ImGui.RadioButton($"中档", P.Config.SolverCollectibleMode == 2))
+                if (ImGui.RadioButton("Middle".Loc(), P.Config.SolverCollectibleMode == 2))
                 {
                     P.Config.SolverCollectibleMode = 2;
                     P.Config.Save();
                 }
                 ImGui.SameLine();
-                if (ImGui.RadioButton($"最高档", P.Config.SolverCollectibleMode == 3))
+                if (ImGui.RadioButton("Maximum".Loc(), P.Config.SolverCollectibleMode == 3))
                 {
                     P.Config.SolverCollectibleMode = 3;
                     P.Config.Save();
                 }
 
-                if (ImGui.Checkbox($"提升品质起手，使用 ({Skills.Reflect.NameOfAction()})", ref P.Config.UseQualityStarter))
+                if (ImGui.Checkbox("Use Quality Starter (??)".Loc(Skills.Reflect.NameOfAction()), ref P.Config.UseQualityStarter))
                     P.Config.Save();
-                ImGuiComponents.HelpMarker($"在耐久度较低的制作中更有利。");
+                ImGuiComponents.HelpMarker("This tends to be more favourable at lower durability crafts.".Loc());
 
                 //if (ImGui.Checkbox("Low Stat Mode", ref P.Config.LowStatsMode))
                 //    P.Config.Save();
 
                 //ImGuiComponents.HelpMarker("This swaps out Waste Not II & Groundwork for Prudent Synthesis");
 
-                ImGui.TextWrapped($"{Skills.PreparatoryTouch.NameOfAction()} - 最大{Buffs.InnerQuiet.NameOfBuff()}层数");
+                ImGui.TextWrapped("?? - Max ?? stacks".Loc(Skills.PreparatoryTouch.NameOfAction(), Buffs.InnerQuiet.NameOfBuff()));
                 ImGui.SameLine();
-                ImGuiComponents.HelpMarker($"将仅使用{Skills.PreparatoryTouch.NameOfAction()}来提高{Buffs.InnerQuiet.NameOfBuff()}的层数。这有助于调整制作力用量。");
-                if (ImGui.SliderInt($"###MaxIQStacksPrepTouch", ref P.Config.MaxIQPrepTouch, 0, 10))
+                if (TcUi.InfoMarker())
+                    TcUi.Tooltip("Will only use ?? up to the number of ?? stacks. This is useful to tweak conservation of CP.".Loc(Skills.PreparatoryTouch.NameOfAction(), Buffs.InnerQuiet.NameOfBuff()));
+                ImGui.SliderInt($"###MaxIQStacksPrepTouch", ref P.Config.MaxIQPrepTouch, 0, 10);
+                if (ImGui.IsItemDeactivatedAfterEdit())
                     P.Config.Save();
 
-                if (ImGui.Checkbox($"Use Material Miracle when available", ref P.Config.UseMaterialMiracle))
+                if (ImGui.Checkbox("Use Material Miracle when available".Loc(), ref P.Config.UseMaterialMiracle))
                     P.Config.Save();
 
-                ImGuiComponents.HelpMarker($"这将在增益持续时间内将标准配方求解器切换到专家求解器。由于这是一个定时增益，而不是具有层数的永久增益，因此不会给您提供正确的模拟器结果，我们无法真正正确模拟它。");
+                ImGuiComponents.HelpMarker("This will switch the standard recipe solver to the expert solver for the duration of the buff. As this is a timed buff and not a permanent one with stacks, this will not give you correct simulator results as we can't really simulate it properly.".Loc());
 
+                // 🔴 上面那句 tooltip 說了「buff 期間換成專家解算器代打」,但沒有說代價:
+                //    這個選項對**標準解算器**在宇宙配方上是淨損失。
+                //    ⚠️ 專家解算器與 Raphael 解算器**不受影響**(Raphael 那條有自己的安全閘門)。
+                //    「有沒有問題」要在列上看得見,tooltip 只放「為什麼」。
                 if (P.Config.UseMaterialMiracle)
                 {
+                    ImGuiEx.TextWrapped(ImGuiColors.DalamudYellow,
+                        "注意:這個選項會讓標準解算器在整段 buff 期間交給專家解算器代打。離線量測顯示宇宙配方的做出來率因此從 100% 掉到約 46%(專家解算器與 Raphael 解算器不受影響)。");
+                    ImGuiEx.Tooltip("量測條件:9 個宇宙配方、每個 1500 次模擬製作。把專家解算器的「先做完進度」自適應選項打開可回升到約 64%,仍低於不開這個選項。\n若你只是想在宇宙任務用奇蹟之材,把該配方指派給專家解算器或 Raphael 解算器不會有這個代價。");
+
                     ImGui.Indent();
-                    if (ImGui.Checkbox($"Use more than once per craft.", ref P.Config.MaterialMiracleMulti))
+                    if (ImGui.Checkbox("Use more than once per craft.".Loc(), ref P.Config.MaterialMiracleMulti))
                         P.Config.Save();
 
                     ImGui.Unindent();
@@ -705,7 +857,7 @@ namespace Artisan.UI
 
             }
             bool openExpert = false;
-            if (ImGui.CollapsingHeader("专家配方解算器设置"))
+            if (ImGui.CollapsingHeader("Expert Recipe Solver Settings".Loc()))
             {
                 openExpert = true;
                 if (P.Config.ExpertSolverConfig.Draw())
@@ -716,7 +868,7 @@ namespace Artisan.UI
                 // 移除图标显示代码
             }
 
-            if (ImGui.CollapsingHeader("Raphael 求解器设置"))
+            if (ImGui.CollapsingHeader("Raphael Solver Settings".Loc()))
             {
                 if (P.Config.RaphaelSolverConfig.Draw())
                     P.Config.Save();
@@ -724,31 +876,31 @@ namespace Artisan.UI
 
             using (ImRaii.Disabled())
             {
-                if (ImGui.CollapsingHeader("脚本解算器设置（当前已禁用）"))
+                if (ImGui.CollapsingHeader("Script Solver Settings (Currently Disabled)".Loc()))
                 {
                     if (P.Config.ScriptSolverConfig.Draw())
                         P.Config.Save();
                 }
             }
-            if (ImGui.CollapsingHeader("界面设置"))
+            if (ImGui.CollapsingHeader("UI Settings".Loc()))
             {
-                if (ImGui.Checkbox("禁用技能热键栏提示", ref disableGlow))
+                if (ImGui.Checkbox("Disable highlighting box".Loc(), ref disableGlow))
                 {
                     P.Config.DisableHighlightedAction = disableGlow;
                     P.Config.Save();
                 }
-                ImGuiComponents.HelpMarker("禁用后就不会在热键栏上用矩形框标记建议使用的技能了。");
+                ImGuiComponents.HelpMarker("This is the box that highlights the actions on your hotbars for manual play.".Loc());
 
-                if (ImGui.Checkbox($"禁用技能屏幕提示", ref disableToasts))
+                if (ImGui.Checkbox("Disable recommendation toasts".Loc(), ref disableToasts))
                 {
                     P.Config.DisableToasts = disableToasts;
                     P.Config.Save();
                 }
 
-                ImGuiComponents.HelpMarker("禁用后就不会在屏幕中间用文字和图标提示建议使用的技能了。");
+                ImGuiComponents.HelpMarker("These are the pop-ups whenever a new action is recommended.".Loc());
 
                 bool lockMini = P.Config.LockMiniMenuR;
-                if (ImGui.Checkbox("保持迷你菜单吸附至制作笔记窗口。", ref lockMini))
+                if (ImGui.Checkbox("Keep Recipe List mini-menu position attached to Recipe List.".Loc(), ref lockMini))
                 {
                     P.Config.LockMiniMenuR = lockMini;
                     P.Config.Save();
@@ -756,113 +908,165 @@ namespace Artisan.UI
 
                 if (!P.Config.LockMiniMenuR)
                 {
-                    if (ImGui.Checkbox($"固定迷你菜单位置", ref P.Config.PinMiniMenu))
+                    if (ImGui.Checkbox("Pin mini-menu position".Loc(), ref P.Config.PinMiniMenu))
                     {
                         P.Config.Save();
                     }
                 }
 
-                if (ImGui.Button("重置制作清单迷你菜单位置"))
+                if (ImGui.Button("Reset Recipe List mini-menu position".Loc()))
                 {
                     AtkResNodeFunctions.ResetPosition = true;
                 }
 
-                if (ImGui.Checkbox($"扩展搜索栏功能", ref P.Config.ReplaceSearch))
+                if (ImGui.Checkbox("Expanded Search Bar Functionality".Loc(), ref P.Config.ReplaceSearch))
                 {
                     P.Config.Save();
                 }
-                ImGuiComponents.HelpMarker($"扩展配方菜单中的搜索栏，提供即时结果和单击打开配方的功能。");
+                ImGuiComponents.HelpMarker("Expands the search bar in the recipe menu with instant results and functionality to click to open recipes.".Loc());
 
                 bool hideQuestHelper = P.Config.HideQuestHelper;
-                if (ImGui.Checkbox($"隐藏任务助手", ref hideQuestHelper))
+                if (ImGui.Checkbox("Hide Quest Helper".Loc(), ref hideQuestHelper))
                 {
                     P.Config.HideQuestHelper = hideQuestHelper;
                     P.Config.Save();
                 }
 
                 bool hideTheme = P.Config.DisableTheme;
-                if (ImGui.Checkbox("禁用自定义主题", ref hideTheme))
+                if (ImGui.Checkbox("Disable Custom Theme".Loc(), ref hideTheme))
                 {
                     P.Config.DisableTheme = hideTheme;
                     P.Config.Save();
                 }
                 ImGui.SameLine();
 
-                if (IconButtons.IconTextButton(FontAwesomeIcon.Clipboard, "复制主题"))
+                if (IconButtons.IconTextButton(FontAwesomeIcon.Clipboard, "Copy Theme".Loc()))
                 {
                     ImGui.SetClipboardText("DS1H4sIAAAAAAAACq1YS3PbNhD+Kx2ePR6AeJG+xXYbH+KOJ3bHbW60REusaFGlKOXhyX/v4rEACEqumlY+ECD32/cuFn7NquyCnpOz7Cm7eM1+zy5yvfnDPL+fZTP4at7MHVntyMi5MGTwBLJn+HqWLZB46Ygbx64C5kQv/nRo8xXQ3AhZZRdCv2jdhxdHxUeqrJO3Ftslb5l5u/Fa2rfEvP0LWBkBPQiSerF1Cg7wApBn2c5wOMv2juNn9/zieH09aP63g+Kqyr1mI91mHdj5mj3UX4bEG+b5yT0fzRPoNeF1s62e2np+EuCxWc+7z5cLr1SuuCBlkTvdqBCEKmaQxCHJeZmXnFKlgMHVsmnnEZ5IyXMiFUfjwt6yCHvDSitx1212m4gHV0QURY4saMEYl6Q4rsRl18/rPuCZQ+rFJxeARwyAJb5fVmD4NBaJEK3eL331UscuAgflOcY0J5zLUioHpHmhCC0lCuSBwU23r3sfF/0N0wKdoxcGFqHezYZmHypJIkgiSCJIalc8NEM7Utb6ErWlwngt9aUoFRWSB3wilRUl5SRwISUFvhJt9lvDrMgLIjgLzK66tq0228j0H+R3W693l1UfmUd9kqA79MKn9/2sB9lPI8hbofb073vdh1BbQYRgqKzfGbTfTWVqHmnMOcXUpI6BXhzGJjEQCNULmy4x9GpZz1a3Vb8KqaIDz4RPVGZin6dlZPKDSS29baAyRqYfzVGnr0ekaaowTbEw9MLjLnfD0GGT1unHSSlKr2lRyqLA2qU5ESovi6m+lkvqYiZ1/ygxyqrgjDKF8Yr2lp1pd4R7dokhvOBUQk37TCVKQbX4TMVtyuymruKWJCURVEofClYWbNpWCQfFifDwsWnYyXXS8ZxDOI+H0uLToPzrhKg3VV8N3amt1dP/t5goW/E85pg2pB8N8sd623yr3/dNOPYVstELg9cLA8zFCJKapQpEYkPVi9CMA/L/Uv8hrk1hmg9WKKMQXyIxnGFrm6i06MkhBHlIiQ8rI0xx4k/rsLWBsWpbTmmhqFIypcvUHTRgQ859V/bbKaPf1s/dbBcfD0R6NnCWwg/dS3lB4MfQMSrnCY9EK8qEw9uUl4YdHjRQRVFTuu5mq2a9uOvrfVOH0SDHqtXxMjDfi1RA/fyyGb7G5y5KdJg8EnTXdsOHZl1vQyJJQrlCQTDsEBi80HdhO+VwrEP48hwdTRp202yHbgGzhRfu03/UCA4gjglDd44mUT2D2i4UH9coSy8mfjEYN54NfbcOOIZnn15M7YqAH5rFEmdl3eJ8r0N5E9zH0fz71nQQyN+1/zSP6yR2A/l93dazoY6n5DdyiumWc91Xi+u+2zxU/aI+Jipq2QD5tdrfgO3t2P5jcqz9gLEXAEjgFHzcMJUgr5uXyDQsNSxZtCvX81s3r1qLOw0EztC3ORiEs4vssu9W9fqn2263HqpmncFF016PqklGjh1kjQ2NUyUJH08mcIk9gSrqn+jg0XFoqeqTrmDPwQv+PDEr6wl3oljaxcRSRTCyMc/lJJ/lAcnNhMr3WWZ+ES3exrXE+HJ2yNOrowkb97A2cExdXcrYjaFToVDfGSMqnCaDa0pi/vzNMyLG/wQEyzmzfhx7KAwJUn93Fz6v5shD8B+DRAG4Oh+QHYapovAd3/OEQzuiDSdE4c8wjJHh7iiBFFozvP3+NxT8RWGlEQAA");
-                    Notify.Success("主题数据已复制到剪贴板");
+                    Notify.Success("Theme copied to clipboard".Loc());
                 }
 
-                if (ImGui.Checkbox("禁用Allagan Tools插件与清单的集成", ref P.Config.DisableAllaganTools))
+                if (ImGui.Checkbox("Disable Allagan Tools Integration With Lists".Loc(), ref P.Config.DisableAllaganTools))
                     P.Config.Save();
 
-                if (ImGui.Checkbox("禁用Artisan上下文菜单选项", ref P.Config.HideContextMenus))
+                if (ImGui.Checkbox("Disable Artisan Context Menu Options".Loc(), ref P.Config.HideContextMenus))
                     P.Config.Save();
 
-                ImGuiComponents.HelpMarker("如果不禁用，在你右键点击制作笔记中的配方时，在弹出的右键菜单中会有新增选项。");
+                ImGuiComponents.HelpMarker("These are the new options when you right click or press square on a recipe in the recipe list.".Loc());
 
                 ImGui.Indent();
-                if (ImGui.CollapsingHeader("模拟器设置"))
+                if (ImGui.CollapsingHeader("Simulator Settings".Loc()))
                 {
-                    if (ImGui.Checkbox("隐藏配方窗口模拟器结果", ref P.Config.HideRecipeWindowSimulator))
+                    if (ImGui.Checkbox("Hide Recipe Window Simulator Result".Loc(), ref P.Config.HideRecipeWindowSimulator))
                         P.Config.Save();
 
-                    if (ImGui.SliderFloat("模拟器技能图标尺寸", ref P.Config.SimulatorActionSize, 5f, 70f))
+                    ImGui.SliderFloat("Simulator Action Image Size".Loc(), ref P.Config.SimulatorActionSize, 5f, 70f);
+                    if (ImGui.IsItemDeactivatedAfterEdit())
                     {
                         P.Config.Save();
                     }
-                    ImGuiComponents.HelpMarker("设置模拟器选项卡中显示的技能图标的比例。");
+                    ImGuiComponents.HelpMarker("Sets the scale of the action images that appear in the simulator tab.".Loc());
 
-                    if (ImGui.Checkbox("启用手动模式鼠标悬停预览", ref P.Config.SimulatorHoverMode))
+                    if (ImGui.Checkbox("Enable Manual Mode Hover Preview".Loc(), ref P.Config.SimulatorHoverMode))
                         P.Config.Save();
 
-                    if (ImGui.Checkbox($"隐藏技能提示窗口", ref P.Config.DisableSimulatorActionTooltips))
+                    if (ImGui.Checkbox("Hide Action Tooltips".Loc(), ref P.Config.DisableSimulatorActionTooltips))
                         P.Config.Save();
 
-                    ImGuiComponents.HelpMarker("在手动模式下鼠标悬停在技能上时，描述提示窗口将不会显示。");
+                    ImGuiComponents.HelpMarker("When hovering over actions in manual mode, the description tooltip will not show.".Loc());
                 }
                 ImGui.Unindent();
             }
-            if (ImGui.CollapsingHeader("清单设置"))
+            if (ImGui.CollapsingHeader("List Settings".Loc()))
             {
-                ImGui.TextWrapped($"当创建制作清单时，这些设置会自动生效。");
+                ImGui.TextWrapped("These settings will automatically be applied when creating a crafting list.".Loc());
 
-                if (ImGui.Checkbox("跳过你已经拥有了足够数量的物品", ref P.Config.DefaultListSkip))
+                if (ImGui.Checkbox("Skip items you already have enough of".Loc(), ref P.Config.DefaultListSkip))
                 {
                     P.Config.Save();
                 }
 
-                if (ImGui.Checkbox("自动精制魔晶石", ref P.Config.DefaultListMateria))
+                if (ImGui.Checkbox("Automatically Extract Materia".Loc(), ref P.Config.DefaultListMateria))
                 {
                     P.Config.Save();
                 }
 
-                if (ImGui.Checkbox("自动修理", ref P.Config.DefaultListRepair))
+                if (ImGui.Checkbox("Automatic Repairs".Loc(), ref P.Config.DefaultListRepair))
                 {
                     P.Config.Save();
                 }
 
                 if (P.Config.DefaultListRepair)
                 {
-                    ImGui.TextWrapped($"修理临界值");
+                    ImGui.TextWrapped("Repair at".Loc());
                     ImGui.SameLine();
-                    if (ImGui.SliderInt("###SliderRepairDefault", ref P.Config.DefaultListRepairPercent, 0, 100, $"%d%%"))
+                    ImGui.SliderInt("###SliderRepairDefault", ref P.Config.DefaultListRepairPercent, 0, 100, $"%d%%");
+                    if (ImGui.IsItemDeactivatedAfterEdit())
                     {
                         P.Config.Save();
                     }
                 }
 
-                if (ImGui.Checkbox("设置新添加的物品制作模式为快速制作", ref P.Config.DefaultListQuickSynth))
+                if (ImGui.Checkbox(SharedText.NewItemsAsQuickSynth.Loc(), ref P.Config.DefaultListQuickSynth))
                 {
                     P.Config.Save();
                 }
 
-                if (ImGui.Checkbox($@"添加到列表后重置“添加次数”。", ref P.Config.ResetTimesToAdd))
+                if (ImGui.Checkbox("Collectables: set auto-added materials to Quick Synthesis when NQ materials still reach the target tier".Loc(), ref P.Config.CollectableSubcraftsQuickSynth))
+                    P.Config.Save();
+                ImGuiComponents.HelpMarker("When you add a collectable (not cosmic exploration, not expert) to a list together with its materials, Artisan has Raphael solve it in the background with your current gearset stats, NQ materials only and the worst condition sequence. If it still reaches the collectable tier chosen in the solver settings, the material rows added for it are set to Quick Synthesis. Materials that also feed items needing HQ stay as they are. If it can't be decided, nothing changes; the list editor and chat say why.".Loc());
+
+                if (ImGui.Checkbox("Reset \"Number of Times to Add\" after adding to list.".Loc(), ref P.Config.ResetTimesToAdd))
                     P.Config.Save();
 
-                ImGui.PushItemWidth(100);
-                if (ImGui.InputInt("通过菜单添加的次数", ref P.Config.ContextMenuLoops))
+                if (ImGui.Checkbox("Restock finished products from retainers as well".Loc(), ref P.Config.RestockFinishedProductsFromRetainers))
+                    P.Config.Save();
+
+                if (ImGui.Checkbox("Craft missing materials first when you can make them".Loc(), ref P.Config.PrecraftMissingIngredients))
+                    P.Config.Save();
+                ImGuiComponents.HelpMarker("When a list item would be skipped for missing materials, Artisan first crafts the missing intermediate materials it can make from what is in your bag (going down up to 5 levels), just enough for the remaining crafts of that item, then continues with it. Those crafts use the same settings as any other list item. Only recipes your crafters have the level, gearset and master recipe book for are used, and nothing is ever bought or taken from retainers. Turn this off to skip such items as before.".Loc());
+
+                using (ImRaii.PushIndent())
+                using (ImRaii.Disabled(!P.Config.PrecraftMissingIngredients))
+                {
+                    if (ImGui.Checkbox("Use Quick Synthesis for them, after looking over the whole list first".Loc(), ref P.Config.PrecraftQuickSynthWholeList))
+                        P.Config.Save();
+                }
+                ImGuiComponents.HelpMarker("The first time a list item is short of materials, Artisan looks over every item still left in the list, adds up how many of each intermediate material they need in total (including materials of materials, minus what is already in your bag), and makes each one in a single go, deepest first, instead of topping up one item at a time. Materials that allow it are made with Quick Synthesis (more than 99 is split into as few runs as possible); ones that don't are crafted normally and chat says which and why. Quick Synthesis only gives normal quality, so materials for collectables, recipes with a required quality, and expert recipes are still crafted normally. A list row's own setting always wins for that recipe. If those materials plus the items the list makes right after them are not expected to fit in your bag (keeping the slots your pause setting reserves), the list pauses before making the materials and chat says how many slots to free. Pausing and resuming the list plans again from your current bag. Off: top up one item at a time as before.".Loc());
+
+                if (ImGui.Checkbox("Show how many bag slots a crafting list needs".Loc(), ref P.Config.ShowListInventoryEstimate))
+                    P.Config.Save();
+                ImGuiComponents.HelpMarker("The list editor and the running list window show \"Bag about N slot(s) short\" when the finished products still to be made will not fit in your bag; hover it for the 3 products that take the most slots. \"?\" means your bag can't be read right now. The estimate counts one slot per non-stacking product and one per stacking product you don't already have, and does not subtract slots freed as intermediate materials get used up, so it is an upper bound. Display only: nothing about the list changes.".Loc());
+
+                // SetNextItemWidth：外圍這段推了寬度沒彈，這裡另外配對推彈會讓後面錯位。
+                ImGui.SetNextItemWidth(200f.Scale());
+                if (ImGui.SliderInt("Pause the list when only this many bag slots are left".Loc(), ref P.Config.ListPauseAtFreeSlots, 0, 30))
+                {
+                    if (P.Config.ListPauseAtFreeSlots < 0)
+                        P.Config.ListPauseAtFreeSlots = 0;
+                }
+                if (ImGui.IsItemDeactivatedAfterEdit())
+                    P.Config.Save();
+                ImGuiComponents.HelpMarker("Before each craft (including materials inserted by \"Craft missing materials first\"), if your bag has this many free slots or fewer and the product can't stack onto a stack you already have, the list pauses the same way the Pause button does, and plays the error sound and TataruPraise's \"needs help\" line if you have those turned on. 0 keeps the old behaviour: keep crafting until the game refuses because the bag is full.\n\nSuggested value: the same as AutoRetainer's \"Multi Mode/Retainers\" > \"Minimum inventory slots to continue operation\" (2 by default). AutoRetainer only takes over for retainers while at least that many slots are free, so pausing here keeps your ventures going while the list waits for you.\n\nWhen AutoRetainer has finished with your retainers it resumes the list; if the bag is still too full the list pauses again straight away. That is expected, not flickering. The sound and TataruPraise only go off once until the bag has more free slots than this setting again; each pause still writes one chat line.".Loc());
+
+                if (ImGui.Checkbox("Use AutoRetainer's fast item retrieval".Loc(), ref P.Config.UseDirectRetainerRetrieval))
+                    P.Config.Save();
+                ImGuiComponents.HelpMarker("When AutoRetainer is installed, restocking asks it to send the game's own retrieve command for each stack instead of clicking through the retainer window and its quantity dialog, which is several times faster. Whole stacks are taken rather than exact amounts. Turn this off to always drive the retainer window. Has no effect if AutoRetainer is missing or too old - the retainer window is used automatically in that case.".Loc());
+
+                // SetNextItemWidth rather than PushItemWidth: the surrounding block pushes widths without
+                // ever popping them, so adding a matching pop here would unbalance what follows.
+                ImGui.SetNextItemWidth(200f.Scale());
+                if (ImGui.SliderInt("Free bag slots needed to take a whole stack".Loc(), ref P.Config.RestockFullStackFreeSlots, 1, 10))
+                {
+                    if (P.Config.RestockFullStackFreeSlots < 1)
+                        P.Config.RestockFullStackFreeSlots = 1;
+                }
+                if (ImGui.IsItemDeactivatedAfterEdit())
+                    P.Config.Save();
+                ImGuiComponents.HelpMarker("Only applies to the retainer window path, where restocking takes the whole stack instead of the exact amount still needed - but only while the bag has at least this many free slots, because a whole stack landing on an existing partial stack can split across two of them. Lower it to take whole stacks more often and make fewer return trips, at the risk of the withdrawal coming up short when the bag is nearly full. Raise it to be more cautious. While the free-slot count cannot be read at all, the exact amount is used regardless of this setting.".Loc());
+
+                ImGui.PushItemWidth(100f.Scale());
+                if (ImGui.InputInt("Times to Add with Context Menu".Loc(), ref P.Config.ContextMenuLoops))
                 {
                     if (P.Config.ContextMenuLoops <= 0)
                         P.Config.ContextMenuLoops = 1;
@@ -870,69 +1074,131 @@ namespace Artisan.UI
                     P.Config.Save();
                 }
 
-                ImGui.PushItemWidth(400);
-                if (ImGui.SliderFloat("制作间隔延迟", ref P.Config.ListCraftThrottle2, 0f, 2f, "%.1f"))
+                ImGui.PushItemWidth(400f.Scale());
+                if (ImGui.SliderFloat("Delay Between Crafts".Loc(), ref P.Config.ListCraftThrottle2, 0f, 2f, "%.1f"))
                 {
                     if (P.Config.ListCraftThrottle2 < 0f)
                         P.Config.ListCraftThrottle2 = 0f;
 
                     if (P.Config.ListCraftThrottle2 > 2f)
                         P.Config.ListCraftThrottle2 = 2f;
-
+                }
+                if (ImGui.IsItemDeactivatedAfterEdit())
+                {
                     P.Config.Save();
                 }
 
                 ImGui.Indent();
-                if (ImGui.CollapsingHeader("素材表设置"))
+                if (ImGui.CollapsingHeader("Ingredient Table Settings".Loc()))
                 {
-                    ImGuiEx.TextWrapped(ImGuiColors.DalamudYellow, $"如果你已经查看了清单的素材表，则“所有列设置”不会起作用。");
+                    ImGuiEx.TextWrapped(ImGuiColors.DalamudYellow, "All Column Settings do not have an effect if you have already viewed the ingredients table for a list.".Loc());
 
-                    if (ImGui.Checkbox($@"默认隐藏""背包"" 列", ref P.Config.DefaultHideInventoryColumn))
+                    if (ImGui.Checkbox("Subtract owned finished products from the ingredient table".Loc(), ref P.Config.SubtractOwnedFinishedProductFromIngredientTable))
                         P.Config.Save();
 
-                    if (ImGui.Checkbox($"默认隐藏“雇员”列", ref P.Config.DefaultHideRetainerColumn))
+                    // 9 個「預設隱藏某欄」收進一顆按鈕開的彈出框；Open 與 Begin 在同一層 ID 堆疊，標題只在隱藏數變了才重組。
+                    var hiddenDefault = CountDefaultHiddenColumns();
+                    if (hiddenDefault != defaultHiddenColumnsCount)
+                    {
+                        defaultHiddenColumnsCount = hiddenDefault;
+                        defaultHiddenColumnsLabel = (hiddenDefault > 0
+                            ? "Columns hidden by default (?? hidden)".Loc(hiddenDefault)
+                            : "Columns hidden by default".Loc()) + "###ArtisanDefaultHiddenColumns";
+                    }
+                    if (ImGui.Button(defaultHiddenColumnsLabel))
+                        ImGui.OpenPopup("ArtisanDefaultHiddenColumnsPopup");
+                    if (ImGui.BeginPopup("ArtisanDefaultHiddenColumnsPopup"))
+                    {
+                        try
+                        {
+                            if (ImGui.Checkbox("Default Hide \"Inventory\" Column".Loc(), ref P.Config.DefaultHideInventoryColumn))
+                                P.Config.Save();
+
+                            if (ImGui.Checkbox("Default Hide \"Retainers\" Column".Loc(), ref P.Config.DefaultHideRetainerColumn))
+                                P.Config.Save();
+
+                            if (ImGui.Checkbox("Default Hide \"Remaining Needed\" Column".Loc(), ref P.Config.DefaultHideRemainingColumn))
+                                P.Config.Save();
+
+                            if (ImGui.Checkbox("Default Hide \"Sources\" Column".Loc(), ref P.Config.DefaultHideCraftableColumn))
+                                P.Config.Save();
+
+                            if (ImGui.Checkbox("Default Hide \"Number Craftable\" Column".Loc(), ref P.Config.DefaultHideCraftableCountColumn))
+                                P.Config.Save();
+
+                            if (ImGui.Checkbox("Default Hide \"Used to Craft\" Column".Loc(), ref P.Config.DefaultHideCraftItemsColumn))
+                                P.Config.Save();
+
+                            if (ImGui.Checkbox("Default Hide \"Category\" Column".Loc(), ref P.Config.DefaultHideCategoryColumn))
+                                P.Config.Save();
+
+                            if (ImGui.Checkbox("Default Hide \"Gathered Zone\" Column".Loc(), ref P.Config.DefaultHideGatherLocationColumn))
+                                P.Config.Save();
+
+                            if (ImGui.Checkbox("Default Hide \"ID\" Column".Loc(), ref P.Config.DefaultHideIdColumn))
+                                P.Config.Save();
+
+                            ImGui.Separator();
+                            if (ImGui.MenuItem("Show all".Loc(), false, hiddenDefault > 0))
+                            {
+                                var c = P.Config;
+                                c.DefaultHideInventoryColumn = c.DefaultHideRetainerColumn = c.DefaultHideRemainingColumn = false;
+                                c.DefaultHideCraftableColumn = c.DefaultHideCraftableCountColumn = c.DefaultHideCraftItemsColumn = false;
+                                c.DefaultHideCategoryColumn = c.DefaultHideGatherLocationColumn = c.DefaultHideIdColumn = false;
+                                c.Save();
+                                defaultHiddenColumnsCount = -1;
+                            }
+                        }
+                        finally
+                        {
+                            ImGui.EndPopup();
+                        }
+                    }
+
+                    if (ImGui.Checkbox("Default \"Only show HQ Crafts\" Enabled".Loc(), ref P.Config.DefaultHQCrafts))
                         P.Config.Save();
 
-                    if (ImGui.Checkbox($"默认隐藏“剩余需求”列", ref P.Config.DefaultHideRemainingColumn))
+                    if (ImGui.Checkbox("Default \"Colour Validation\" Enabled".Loc(), ref P.Config.DefaultColourValidation))
                         P.Config.Save();
 
-                    if (ImGui.Checkbox($"默认隐藏“来源”列", ref P.Config.DefaultHideCraftableColumn))
-                        P.Config.Save();
-
-                    if (ImGui.Checkbox($"默认隐藏“可制作数量”列", ref P.Config.DefaultHideCraftableCountColumn))
-                        P.Config.Save();
-
-                    if (ImGui.Checkbox($"默认隐藏“制作目标”列", ref P.Config.DefaultHideCraftItemsColumn))
-                        P.Config.Save();
-
-                    if (ImGui.Checkbox($"默认隐藏“类型”列", ref P.Config.DefaultHideCategoryColumn))
-                        P.Config.Save();
-
-                    if (ImGui.Checkbox($"默认隐藏“采集区域”列", ref P.Config.DefaultHideGatherLocationColumn))
-                        P.Config.Save();
-
-                    if (ImGui.Checkbox($"默认隐藏“ID”列", ref P.Config.DefaultHideIdColumn))
-                        P.Config.Save();
-
-                    if (ImGui.Checkbox($"默认启用“仅显示HQ制作”", ref P.Config.DefaultHQCrafts))
-                        P.Config.Save();
-
-                    if (ImGui.Checkbox($"默认启用“颜色验证”", ref P.Config.DefaultColourValidation))
-                        P.Config.Save();
-
-                    if (ImGui.Checkbox($"从Universalis获取价格（加载时间较慢）", ref P.Config.UseUniversalis))
+                    if (ImGui.Checkbox("Fetch Prices from Universalis".Loc(), ref P.Config.UseUniversalis))
                         P.Config.Save();
 
                     if (P.Config.UseUniversalis)
                     {
-                        if (ImGui.Checkbox($"将Universalis限制为当前区服", ref P.Config.LimitUnversalisToDC))
+                        if (ImGui.Checkbox("Limit Universalis to current world".Loc(), ref P.Config.LimitUnversalisToDC))
                             P.Config.Save();
 
-                        if (ImGui.Checkbox($"仅按需获取价格", ref P.Config.UniversalisOnDemand))
+                        ImGuiComponents.HelpMarker("Only fetches prices from the world you are currently on (while visiting another world, that world). Unchecked: every world in your region.".Loc());
+
+                        if (ImGui.Checkbox("Only Fetch Prices on Demand".Loc(), ref P.Config.UniversalisOnDemand))
                             P.Config.Save();
 
-                        ImGuiComponents.HelpMarker("你必须点击一个按钮才能获取每件商品的价格。");
+                        ImGuiComponents.HelpMarker("You will have to click a button to fetch the price per item.".Loc());
+
+                        ImGui.SetNextItemWidth(120f.Scale());
+                        if (ImGui.InputInt("Reuse fetched prices for (minutes)".Loc(), ref P.Config.UniversalisCacheMinutes))
+                        {
+                            P.Config.UniversalisCacheMinutes = Math.Clamp(P.Config.UniversalisCacheMinutes, 0, 1440);
+                            P.Config.Save();
+                        }
+
+                        ImGuiComponents.HelpMarker("Rebuilding a list re-asks Universalis for every material. Within this window the previous answer is reused instead, which is the single biggest reduction in requests. 0 disables the cache.".Loc());
+
+                        ImGui.SetNextItemWidth(120f.Scale());
+                        if (ImGui.InputInt("Max listings per item".Loc(), ref P.Config.UniversalisListingsPerItem))
+                        {
+                            P.Config.UniversalisListingsPerItem = Math.Clamp(P.Config.UniversalisListingsPerItem, 0, 10000);
+                            P.Config.Save();
+                        }
+
+                        ImGuiComponents.HelpMarker("Caps how much of the market board Universalis sends back per item. Lowering it makes responses smaller, but the \"listings\" / \"total items\" counts and the cheapest-world calculation are computed from whatever was sent, so a low cap makes those numbers smaller than reality (truncated rows are marked). 0 means no limit.".Loc());
                     }
+
+                    if (ImGui.Checkbox("Don't ask before sending timed-node ingredients to GatherBuddy".Loc(), ref P.Config.SkipTimedGatherConfirm))
+                        P.Config.Save();
+
+                    ImGuiComponents.HelpMarker("Normally \"Add All Missing to Gatherbuddy\" first lists the missing ingredients that come from timed (unspoiled / legendary / ephemeral) gathering points, with their market price and GatherBuddy's estimated gathering time, so you can untick the ones you would rather buy. Tick this to send everything straight away without that list.".Loc());
                 }
 
                 ImGui.Unindent();
@@ -948,17 +1214,17 @@ namespace Artisan.UI
 
                 ImGui.OpenPopup("EndurancePopup");
 
-                var windowSize = new Vector2(512 * ImGuiHelpers.GlobalScale,
-                    ImGui.GetTextLineHeightWithSpacing() * 13 + 2 * ImGui.GetFrameHeightWithSpacing() * 2f);
-                ImGui.SetNextWindowSize(windowSize);
-                ImGui.SetNextWindowPos((ImGui.GetIO().DisplaySize - windowSize) / 2);
+                // 寬度隨字級、高度給 0＝依內文自動（AlwaysAutoResize），「Close」畫在內文之後，不會壓到字。
+                var displaySize = ImGui.GetIO().DisplaySize;
+                ImGui.SetNextWindowSize(new Vector2(MathF.Min(512f * ImGui.GetFontSize() / 16f, displaySize.X * 0.9f), 0));
+                ImGui.SetNextWindowPos(displaySize / 2, ImGuiCond.Always, new Vector2(0.5f, 0.5f));
 
                 using var popup = ImRaii.Popup("EndurancePopup",
                     ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.Modal);
                 if (!popup)
                     return;
 
-                ImGui.TextWrapped($@"I have been receiving quite a number of messages regarding ""buggy"" Endurance mode not setting ingredients anymore. As of the previous update, the old functionality of Endurance has been moved to a new setting.");
+                ImGui.TextWrapped("I have been receiving quite a number of messages regarding \"buggy\" Endurance mode not setting ingredients anymore. As of the previous update, the old functionality of Endurance has been moved to a new setting.".Loc());
                 ImGui.Dummy(new Vector2(0));
 
                 var imagePath = Path.Combine(Svc.PluginInterface.AssemblyLocation.DirectoryName!, "Images/EnduranceNewSetting.png");
@@ -967,16 +1233,16 @@ namespace Artisan.UI
                 {
                     ImGuiEx.ImGuiLineCentered("###EnduranceNewSetting", () =>
                     {
-                        ImGui.Image(img.ImGuiHandle, new Vector2(img.Width, img.Height));
+                        ImGui.Image(img.Handle, new Vector2(img.Width, img.Height));
                     });
                 }
 
                 ImGui.Spacing();
 
-                ImGui.TextWrapped($"This change was made to bring back the very original behaviour of Endurance mode. If you do not care about your ingredient ratio, please make sure to enable Max Quantity Mode.");
+                ImGui.TextWrapped("This change was made to bring back the very original behaviour of Endurance mode. If you do not care about your ingredient ratio, please make sure to enable Max Quantity Mode.".Loc());
 
-                ImGui.SetCursorPosY(windowSize.Y - ImGui.GetFrameHeight() - ImGui.GetStyle().WindowPadding.Y);
-                if (ImGui.Button("关闭", -Vector2.UnitX))
+                ImGui.Spacing();
+                if (ImGui.Button("Close".Loc(), -Vector2.UnitX))
                 {
                     ImGui.CloseCurrentPopup();
                 }
@@ -999,5 +1265,6 @@ namespace Artisan.UI
         Simulator = 10,
         RaphaelCache = 11,
         Assigner = 12,
+        RecipeSearch = 13,
     }
 }

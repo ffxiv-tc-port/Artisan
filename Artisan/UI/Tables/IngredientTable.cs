@@ -1,21 +1,25 @@
 ﻿using Artisan.CraftingLists;
 using Artisan.IPC;
 using Artisan.RawInformation;
+using Artisan.Universalis;
 using Dalamud.Interface.Colors;
 using ECommons;
 using ECommons.Automation;
 using ECommons.DalamudServices;
 using ECommons.ImGuiMethods;
+using ECommons.LanguageHelpers;
 using ECommons.Reflection;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.UI.Misc;
-using ImGuiNET;
+using Dalamud.Bindings.ImGui;
 using Lumina.Excel.Sheets;
 using OtterGui;
+using OtterGui.Extensions;
 using OtterGui.Raii;
 using OtterGui.Table;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using System.Text;
@@ -39,22 +43,22 @@ namespace Artisan.UI.Tables
         private static float _cheapestColumnWidth = 100;
         private static float _numberForSaleWidth = 100;
 
-        public readonly IdColumn _idColumn = new() { Label = "ID" };
-        public readonly NameColumn _nameColumn = new() { Label = "物品名称" };
-        public readonly RequiredColumn _requiredColumn = new() { Label = "所需数量" };
-        public readonly InventoryCountColumn _inventoryColumn = new() { Label = "库存" };
-        public readonly RetainerCountColumn _retainerColumn = new() { Label = "雇员" };
-        public readonly RemaingCountColumn _remainingColumn = new() { Label = "剩余需求" };
-        public readonly CraftableColumn _craftableColumn = new() { Label = "来源" };
-        public readonly CraftableCountColumn _craftableCountColumn = new() { Label = "可制作数量" };
-        public readonly CraftItemsColumn _craftItemsColumn = new() { Label = "用于制作" };
-        public readonly ItemCategoryColumn _itemCategoryColumn = new() { Label = "分类" };
-        public readonly GatherItemLocationColumn _gatherItemLocationColumn = new() { Label = "采集区域" };
-        public readonly CheapestServerColumn _cheapestServerColumn = new() { Label = "最佳购买服务器" };
-        public readonly NumberForSaleColumn _numberForSaleColumn = new() { Label = "出售数量（所有服务器）" };
+        public readonly IdColumn _idColumn;
+        public readonly NameColumn _nameColumn;
+        public readonly RequiredColumn _requiredColumn;
+        public readonly InventoryCountColumn _inventoryColumn;
+        public readonly RetainerCountColumn _retainerColumn;
+        public readonly RemaingCountColumn _remainingColumn;
+        public readonly CraftableColumn _craftableColumn;
+        public readonly CraftableCountColumn _craftableCountColumn;
+        public readonly CraftItemsColumn _craftItemsColumn;
+        public readonly ItemCategoryColumn _itemCategoryColumn;
+        public readonly GatherItemLocationColumn _gatherItemLocationColumn;
+        public readonly CheapestServerColumn _cheapestServerColumn;
+        public readonly NumberForSaleColumn _numberForSaleColumn;
 
         private static bool GatherBuddy =>
-            DalamudReflector.TryGetDalamudPlugin("GatherBuddy", out var _, false, true);
+            DalamudReflector.TryGetDalamudPlugin("GatherbuddyReborn", out var _, false, true);
 
         private static bool ItemVendor =>
             DalamudReflector.TryGetDalamudPlugin("ItemVendorLocation", out var _, false, true);
@@ -65,43 +69,119 @@ namespace Artisan.UI.Tables
         private static bool Marketboard =>
             DalamudReflector.TryGetDalamudPlugin("MarketBoardPlugin", out var _, false, true);
 
-        private static bool Lifestream =>
-    DalamudReflector.TryGetDalamudPlugin("Lifestream", out var _, false, true);
+        // 價格欄裡查到市價的每一列每幀都讀它，而反射走訪插件清單一次約配置 1 KB ⇒ 最多每秒重查一次。
+        // 只在繪製執行緒讀寫，不加鎖。
+        private static long lifestreamNextCheck;
+        private static bool lifestreamLoaded;
+        private static bool Lifestream
+        {
+            get
+            {
+                var now = Environment.TickCount64;
+                if (now >= lifestreamNextCheck)
+                {
+                    lifestreamNextCheck = now + 1000;
+                    lifestreamLoaded = DalamudReflector.TryGetDalamudPlugin("Lifestream", out var _, false, true);
+                }
+                return lifestreamLoaded;
+            }
+        }
 
-        private static unsafe void SearchItem(uint item) => ItemFinderModule.Instance()->SearchForItem(item);
+        // ItemFinderModule.Instance() 是 UIModule 的轉手,手寫成「uiModule == null ? null : ...」,
+        // 沒登入時合法回 null。沒判就 ->SearchForItem 是解參考 null = AccessViolationException,
+        // 攔不到。取不到就不搜尋(這是使用者按下去才會跑的路徑)。
+        private static unsafe void SearchItem(uint item)
+        {
+            var itemFinder = ItemFinderModule.Instance();
+            if (itemFinder != null)
+                itemFinder->SearchForItem(item);
+        }
 
         public List<Ingredient> ListItems;
 
         private bool CraftFiltered = false;
         private bool? isOnList = null;
 
-        public IngredientTable(List<Ingredient> ingredientList)
-            : base("IngredientTable", ingredientList)
-        {
-            if (P.Config.DefaultHideInventoryColumn) _inventoryColumn.Flags |= ImGuiTableColumnFlags.DefaultHide;
-            if (P.Config.DefaultHideRetainerColumn) _retainerColumn.Flags |= ImGuiTableColumnFlags.DefaultHide;
-            if (P.Config.DefaultHideRemainingColumn) _remainingColumn.Flags |= ImGuiTableColumnFlags.DefaultHide;
-            if (P.Config.DefaultHideCraftableColumn) _craftableColumn.Flags |= ImGuiTableColumnFlags.DefaultHide;
-            if (P.Config.DefaultHideCraftableCountColumn) _craftableCountColumn.Flags |= ImGuiTableColumnFlags.DefaultHide;
-            if (P.Config.DefaultHideCraftItemsColumn) _craftItemsColumn.Flags |= ImGuiTableColumnFlags.DefaultHide;
-            if (P.Config.DefaultHideCategoryColumn) _itemCategoryColumn.Flags |= ImGuiTableColumnFlags.DefaultHide;
-            if (P.Config.DefaultHideGatherLocationColumn) _gatherItemLocationColumn.Flags |= ImGuiTableColumnFlags.DefaultHide;
-            if (P.Config.DefaultHideIdColumn) _idColumn.Flags |= ImGuiTableColumnFlags.DefaultHide;
+        // OtterGui's Table<T>.FilteredItems is now `internal` (cross-assembly
+        // inaccessible), so "show only ingredients used in this craft" can no
+        // longer splice the base class' filtered list directly; instead drive
+        // it through NameColumn's FilterFunc via this set (see ExtraFilter).
+        private HashSet<Ingredient>? _craftFilterSet;
 
-            List<Column<Ingredient>> headers = new() { _nameColumn, _requiredColumn, _inventoryColumn, _remainingColumn, _craftableColumn, _craftableCountColumn, _craftItemsColumn, _itemCategoryColumn, _gatherItemLocationColumn, _idColumn };
-            if (RetainerInfo.ATools) headers.Insert(3, _retainerColumn);
+        // OtterGui's Table<T>.Headers is now assigned solely through the base
+        // constructor (was a mutable field before, settable from the derived
+        // constructor body); build every column up front in a static helper so
+        // it can be handed to base(...) before `this` exists, then recover the
+        // individual column instances via out-params for the fields below.
+        private static Column<Ingredient>[] BuildHeaders(
+            out IdColumn idColumn, out NameColumn nameColumn, out RequiredColumn requiredColumn,
+            out InventoryCountColumn inventoryColumn, out RetainerCountColumn retainerColumn,
+            out RemaingCountColumn remainingColumn, out CraftableColumn craftableColumn,
+            out CraftableCountColumn craftableCountColumn, out CraftItemsColumn craftItemsColumn,
+            out ItemCategoryColumn itemCategoryColumn, out GatherItemLocationColumn gatherItemLocationColumn,
+            out CheapestServerColumn cheapestServerColumn, out NumberForSaleColumn numberForSaleColumn)
+        {
+            idColumn = new() { Label = "ID" };
+            nameColumn = new() { Label = "Item Name".Loc() };
+            requiredColumn = new() { Label = "Required".Loc() };
+            inventoryColumn = new() { Label = "Inventory".Loc() };
+            retainerColumn = new() { Label = "Retainers".Loc() };
+            remainingColumn = new() { Label = "Remaining Needed".Loc() };
+            craftableColumn = new() { Label = "Sources".Loc() };
+            craftableCountColumn = new() { Label = "Number Craftable".Loc() };
+            craftItemsColumn = new() { Label = "Used to Craft".Loc() };
+            itemCategoryColumn = new() { Label = "Category".Loc() };
+            gatherItemLocationColumn = new() { Label = "Gathered Zone".Loc() };
+            cheapestServerColumn = new() { Label = "Optimal World For Buying".Loc() };
+            numberForSaleColumn = new() { Label = "Quantity For Sale (All Worlds)".Loc() };
+
+            if (P.Config.DefaultHideInventoryColumn) inventoryColumn.Flags |= ImGuiTableColumnFlags.DefaultHide;
+            if (P.Config.DefaultHideRetainerColumn) retainerColumn.Flags |= ImGuiTableColumnFlags.DefaultHide;
+            if (P.Config.DefaultHideRemainingColumn) remainingColumn.Flags |= ImGuiTableColumnFlags.DefaultHide;
+            if (P.Config.DefaultHideCraftableColumn) craftableColumn.Flags |= ImGuiTableColumnFlags.DefaultHide;
+            if (P.Config.DefaultHideCraftableCountColumn) craftableCountColumn.Flags |= ImGuiTableColumnFlags.DefaultHide;
+            if (P.Config.DefaultHideCraftItemsColumn) craftItemsColumn.Flags |= ImGuiTableColumnFlags.DefaultHide;
+            if (P.Config.DefaultHideCategoryColumn) itemCategoryColumn.Flags |= ImGuiTableColumnFlags.DefaultHide;
+            if (P.Config.DefaultHideGatherLocationColumn) gatherItemLocationColumn.Flags |= ImGuiTableColumnFlags.DefaultHide;
+            if (P.Config.DefaultHideIdColumn) idColumn.Flags |= ImGuiTableColumnFlags.DefaultHide;
+
+            List<Column<Ingredient>> headers = new() { nameColumn, requiredColumn, inventoryColumn, remainingColumn, craftableColumn, craftableCountColumn, craftItemsColumn, itemCategoryColumn, gatherItemLocationColumn, idColumn };
+            if (RetainerInfo.ATools) headers.Insert(3, retainerColumn);
             if (P.Config.UseUniversalis)
             {
-                headers.Insert(headers.Count - 1, _cheapestServerColumn);
-                headers.Insert(headers.Count - 1, _numberForSaleColumn);
+                headers.Insert(headers.Count - 1, cheapestServerColumn);
+                headers.Insert(headers.Count - 1, numberForSaleColumn);
             }
-            this.Headers = headers.ToArray();
+            return headers.ToArray();
+        }
+
+        public IngredientTable(List<Ingredient> ingredientList)
+            : base("IngredientTable", ingredientList,
+                BuildHeaders(out var idColumn, out var nameColumn, out var requiredColumn, out var inventoryColumn,
+                    out var retainerColumn, out var remainingColumn, out var craftableColumn, out var craftableCountColumn,
+                    out var craftItemsColumn, out var itemCategoryColumn, out var gatherItemLocationColumn,
+                    out var cheapestServerColumn, out var numberForSaleColumn))
+        {
+            _idColumn = idColumn;
+            _nameColumn = nameColumn;
+            _requiredColumn = requiredColumn;
+            _inventoryColumn = inventoryColumn;
+            _retainerColumn = retainerColumn;
+            _remainingColumn = remainingColumn;
+            _craftableColumn = craftableColumn;
+            _craftableCountColumn = craftableCountColumn;
+            _craftItemsColumn = craftItemsColumn;
+            _itemCategoryColumn = itemCategoryColumn;
+            _gatherItemLocationColumn = gatherItemLocationColumn;
+            _cheapestServerColumn = cheapestServerColumn;
+            _numberForSaleColumn = numberForSaleColumn;
 
             Sortable = true;
             ListItems = ingredientList;
             Flags |= ImGuiTableFlags.Hideable | ImGuiTableFlags.Reorderable | ImGuiTableFlags.Resizable;
 
             _nameColumn.OnContextMenuRequest += OpenContextMenu;
+            _nameColumn.ExtraFilter = item => _craftFilterSet is null || _craftFilterSet.Contains(item);
             _remainingColumn.SourceList = ListItems;
 
             foreach (var item in Items)
@@ -131,13 +211,28 @@ namespace Artisan.UI.Tables
 
         public sealed class NameColumn : ColumnString<Ingredient>
         {
+            // OtterGui's ColumnString<T> dropped the built-in OnContextMenuRequest
+            // event / InvokeContextMenu helper when it migrated to
+            // Dalamud.Bindings.ImGui; re-implement them locally.
+            public event EventHandler<Ingredient>? OnContextMenuRequest;
+
+            public void InvokeContextMenu(Ingredient e)
+                => OnContextMenuRequest?.Invoke(this, e);
+
+            // See _craftFilterSet on the owning IngredientTable: additional
+            // predicate combined with the normal text-search filter below.
+            public Func<Ingredient, bool>? ExtraFilter;
+
             public NameColumn()
                => Flags |= ImGuiTableColumnFlags.NoHide;
 
             public override string ToName(Ingredient item)
             {
-                return item.Data.Name.ToString();
+                return item.ItemName;
             }
+
+            public override bool FilterFunc(Ingredient item)
+                => base.FilterFunc(item) && (ExtraFilter?.Invoke(item) ?? true);
 
             public bool ShowColour = false;
             public bool ShowHQOnly = false;
@@ -173,33 +268,40 @@ namespace Artisan.UI.Tables
                     }
                 }
 
-                if (item.Icon is not null)
-                ImGuiUtil.HoverIcon(item.Icon, Interface.LineIconSize);
+                // Fetch the wrap fresh every frame: shared immediate texture wraps must not
+                // be cached across frames - a cached wrap gets disposed once Dalamud evicts
+                // the texture, and drawing it then throws ObjectDisposedException (fatal).
+                if (P.Icons.TryLoadIcon(item.Data.Icon, out var icon))
+                    ImGuiUtil.HoverIcon(icon, Interface.LineIconSize);
                 ImGui.SameLine();
 
-                var selected = ImGui.Selectable($"{item.Data.Name.ToString()}");
+                var selected = ImGui.Selectable(item.ItemName);
                 InvokeContextMenu(item);
 
                 if (selected)
                 {
-                    ImGui.SetClipboardText(item.Data.Name.ToString());
-                    Notify.Success("名称已复制到剪贴板");
+                    ImGui.SetClipboardText(item.ItemName);
+                    Notify.Success("Name copied to clipboard".Loc());
                 }
 
                 if (ImGui.IsItemHovered())
-                {
-                    StringBuilder sb = new();
-                    foreach (var usedin in item.UsedInCrafts)
-                    {
-                        var recipe = LuminaSheets.RecipeSheet[usedin];
-                        var amountUsed = recipe.Ingredients().FirstOrDefault(x => x.Item.RowId == item.Data.RowId).Amount * item.OriginList.Recipes.First(x => x.ID == recipe.RowId).Quantity;
+                    DrawUsedInTooltip(item);
+            }
 
-                        sb.Append($"{usedin.NameOfRecipe()} - {amountUsed}\r\n");
-                    }
-                    ImGui.BeginTooltip();
-                    ImGui.Text($"用于：\r\n{sb}");
-                    ImGui.EndTooltip();
+            // 捕捉 item 的閉包放在這裡：留在 DrawColumn 會在方法入口配置，每幀每列一次。
+            private static void DrawUsedInTooltip(Ingredient item)
+            {
+                StringBuilder sb = new();
+                foreach (var usedin in item.UsedInCrafts)
+                {
+                    var recipe = LuminaSheets.RecipeSheet[usedin];
+                    var amountUsed = recipe.Ingredients().FirstOrDefault(x => x.Item.RowId == item.Data.RowId).Amount * item.OriginList.Recipes.First(x => x.ID == recipe.RowId).Quantity;
+
+                    sb.Append($"{usedin.NameOfRecipe()} - {amountUsed}\r\n");
                 }
+                ImGui.BeginTooltip();
+                ImGui.Text("Used in:".Loc() + $"\n{sb}");
+                ImGui.EndTooltip();
             }
         }
 
@@ -213,13 +315,24 @@ namespace Artisan.UI.Tables
 
             public override void DrawColumn(Ingredient item, int _)
             {
-                ImGuiUtil.Center($"{ToName(item)}");
+                CenterNumber(item.Required);
             }
 
             public override string ToName(Ingredient item)
             {
                 return item.Required.ToString();
             }
+        }
+
+        // 與 ImGuiUtil.Center(value.ToString()) 畫出同一串字、同一個位置（同樣用目前文化格式化），在堆疊上格式化、不配置字串。
+        private static void CenterNumber(int value)
+        {
+            Span<char> buf = stackalloc char[16];
+            value.TryFormat(buf, out var len);
+            ReadOnlySpan<char> text = buf[..len];
+            var offset = (ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(text).X) / 2;
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + offset);
+            ImGui.TextUnformatted(text);
         }
 
         public sealed class IdColumn : ColumnString<Ingredient>
@@ -233,6 +346,14 @@ namespace Artisan.UI.Tables
             public override string ToName(Ingredient item)
             {
                 return item.Data.RowId.ToString();
+            }
+
+            // 與基底的 ImGui.TextUnformatted(ToName(item)) 同字，在堆疊上格式化。
+            public override void DrawColumn(Ingredient item, int _)
+            {
+                Span<char> buf = stackalloc char[16];
+                item.Data.RowId.TryFormat(buf, out var len);
+                ImGui.TextUnformatted((ReadOnlySpan<char>)buf[..len]);
             }
         }
 
@@ -248,16 +369,20 @@ namespace Artisan.UI.Tables
 
             public override void DrawColumn(Ingredient item, int _)
             {
-                ImGuiUtil.Center($"{ToName(item)}");
+                CenterNumber(Count(item));
             }
 
-            public unsafe override string ToName(Ingredient item)
+            public override string ToName(Ingredient item)
+            {
+                return Count(item).ToString();
+            }
+
+            private unsafe int Count(Ingredient item)
             {
                 if (!HQOnlyCrafts || !item.CanBeCrafted)
-                    return item.Inventory.ToString();
+                    return item.Inventory;
 
-                int HQ = InventoryManager.Instance()->GetInventoryItemCount(item.Data.RowId, true, false, false);
-                return HQ.ToString();
+                return InventoryManager.Instance()->GetInventoryItemCount(item.Data.RowId, true, false, false);
             }
         }
 
@@ -272,16 +397,13 @@ namespace Artisan.UI.Tables
                 => lhs.RetainerCount.CompareTo(rhs.RetainerCount);
 
             public override void DrawColumn(Ingredient item, int _)
-                => ImGuiUtil.Center($"{ToName(item)}");
+                => CenterNumber(Count(item));
 
             public override string ToName(Ingredient item)
-            {
-                if (!HQOnlyCrafts || !item.CanBeCrafted)
-                    return item.RetainerCount.ToString();
+                => Count(item).ToString();
 
-                int retainerHQ = item.ReainterCountHQ;
-                return retainerHQ.ToString();
-            }
+            private int Count(Ingredient item)
+                => !HQOnlyCrafts || !item.CanBeCrafted ? item.RetainerCount : item.ReainterCountHQ;
         }
 
         public sealed class CraftableCountColumn : ColumnString<Ingredient>
@@ -293,7 +415,12 @@ namespace Artisan.UI.Tables
                 => lhs.TotalCraftable.CompareTo(rhs.TotalCraftable);
 
             public override void DrawColumn(Ingredient item, int _)
-                => ImGuiUtil.Center(ToName(item));
+            {
+                if (item.Sources.Contains(1))
+                    CenterNumber(item.TotalCraftable);
+                else
+                    ImGuiUtil.Center("N/A");
+            }
 
 
             public override string ToName(Ingredient item)
@@ -315,17 +442,78 @@ namespace Artisan.UI.Tables
                 return string.Join(", ", item.UsedInCrafts.Select(x => x.NameOfRecipe()));
             }
 
+            private readonly Dictionary<Ingredient, JoinedText> texts = new();
+
             public override void DrawColumn(Ingredient item, int _)
             {
-                ImGui.Text(ToName(item));
+                if (!texts.TryGetValue(item, out var text))
+                    texts[item] = text = new JoinedText();
+                var parts = text.Begin();
+                foreach (var id in item.UsedInCrafts)
+                    parts.Add(id.NameOfRecipe());
+                ImGui.Text(text.End());
             }
 
+        }
+
+        /// <summary>
+        /// 與 <c>string.Join(", ", 這一幀的各段)</c> 同值：各段與上一次逐一是同一個字串物件才沿用上次組好的字串。
+        /// 每幀先 <see cref="Begin"/> 填各段、再 <see cref="End"/> 取字；只在繪製執行緒用。
+        /// </summary>
+        private sealed class JoinedText
+        {
+            private readonly List<string> parts = new();
+            private readonly List<string> lastParts = new();
+            private string? text;
+
+            public List<string> Begin()
+            {
+                parts.Clear();
+                return parts;
+            }
+
+            public string End()
+            {
+                var same = text != null && parts.Count == lastParts.Count;
+                for (var i = 0; same && i < parts.Count; i++)
+                    same = ReferenceEquals(parts[i], lastParts[i]);
+                if (!same)
+                {
+                    text = string.Join(", ", parts);
+                    lastParts.Clear();
+                    lastParts.AddRange(parts);
+                }
+                return text!;
+            }
         }
 
         public sealed class CheapestServerColumn : ColumnString<Ingredient>
         {
             public override float Width => _cheapestColumnWidth;
             public Dictionary<uint, (string World, double Qty, double Cost)> CheapestListings = new();
+
+            // 價格文字：組字用到的輸入（含各句在地化文字、參數符號與目前文化）都和上次相同就沿用，免得查到價格後每幀每列重組字串。
+            private readonly record struct ListingTextKey(string World, double Qty, double Cost, bool NpcWins, uint NpcUnitPrice, bool Aggregated,
+                CultureInfo Culture, string Symbol, string L1, string L2, string L3);
+
+            private readonly Dictionary<Ingredient, (ListingTextKey Key, string Text)> listingTexts = new();
+
+            public static void RequestPrice(Ingredient item)
+            {
+                MarketboardFetch.Fetch(item.Data.RowId,
+                    onFailed: () => item.MarketboardFetchFailed = true,
+                    onComplete: data => item.MarketboardData = data);
+            }
+
+            // Fires off a price fetch for every row that still needs one - used by the
+            // "一键全搜索" bulk button so the user doesn't have to click each row individually.
+            public static void RequestAllPrices(IEnumerable<Ingredient> items)
+            {
+                foreach (var item in items.Where(x => x.MarketboardData == null && !x.MarketboardFetchFailed && x.Remaining > 0))
+                {
+                    RequestPrice(item);
+                }
+            }
 
             public override int Compare(Ingredient lhs, Ingredient rhs)
             {
@@ -340,50 +528,52 @@ namespace Artisan.UI.Tables
 
             public override string ToName(Ingredient item)
             {
-                if (item.Remaining == 0) return $"无需购买";
+                if (item.Remaining == 0) return "No need to buy".Loc();
                 if (item.MarketboardData != null && !CheapestListings.ContainsKey(item.Data.RowId))
                 {
-                    double totalCost = 0;
-                    double qty = 0;
-
-                    double currentWorldCost = 0;
-                    string currentWorld = "";
-                    double currentWorldQty = 0;
-
-                    foreach (var world in item.MarketboardData.AllListings.Select(x => x.World))
-                    {
-                        totalCost = 0;
-                        qty = 0;
-
-                        foreach (var listing in item.MarketboardData.AllListings.Where(x => x.World == world).OrderBy(x => x.TotalPrice))
-                        {
-                            if (qty >= item.Remaining) break;
-                            qty += listing.Quantity;
-                            totalCost += listing.TotalPrice;
-                        }
-
-                        if ((totalCost < currentWorldCost && qty >= item.Remaining) || currentWorldCost == 0 || (qty > currentWorldQty && qty < item.Remaining))
-                        {
-                            currentWorldCost = totalCost;
-                            currentWorld = world;
-                            currentWorldQty = qty;
-                        }
-                    }
-
-                    CheapestListings.TryAdd(item.Data.RowId, new(currentWorld, currentWorldQty, currentWorldCost));
-
-                    item.MarketboardData.LowestWorld = currentWorld;
+                    var cheapest = MarketboardPricing.GetCheapestWorldCost(item.MarketboardData, item.Remaining);
+                    CheapestListings.TryAdd(item.Data.RowId, (cheapest.World, cheapest.Qty, cheapest.Cost));
+                    item.MarketboardData.LowestWorld = cheapest.World;
                 }
 
                 if (CheapestListings.ContainsKey(item.Data.RowId))
                 {
                     var listing = CheapestListings[item.Data.RowId];
 
-                    return $"{listing.World} - 价格 {listing.Cost.ToString("N0")}, 数量 {listing.Qty}";
+                    // 契約:市價不可比時勝負不落在這一格 —— 不比 NPC、只畫約略價。
+                    //    NPC 那個精確價改由 DrawColumn 的 tooltip 講。
+                    uint npcUnitPrice = 0;
+                    var npcWins = (item.MarketboardData?.IsUsableForComparison ?? false)
+                        && MarketboardPricing.TryGetNpcPrice(item.Data, out npcUnitPrice)
+                        && (double)npcUnitPrice * item.Remaining < listing.Cost;
+                    var aggregated = item.MarketboardData?.Source == MarketboardSource.Aggregated;
+
+                    var key = new ListingTextKey(listing.World, listing.Qty, listing.Cost, npcWins, npcWins ? npcUnitPrice : 0, aggregated,
+                        CultureInfo.CurrentCulture, Localization.PararmeterSymbol,
+                        "NPC Shop - Cost ??, Qty unlimited".Loc(), "?? - Cost ??, Qty ??".Loc(), "?? (approx.)".Loc());
+                    if (listingTexts.TryGetValue(item, out var hit) && hit.Key.Equals(key))
+                        return hit.Text;
+
+                    string text;
+                    if (npcWins)
+                        text = "NPC Shop - Cost ??, Qty unlimited".Loc(npcUnitPrice.ToString("N0"));
+                    else
+                    {
+                        text = "?? - Cost ??, Qty ??".Loc(listing.World, listing.Cost.ToString("N0"), listing.Qty);
+
+                        // 🔴 降級來源（aggregated 端點）只知道「最低單價」與「在哪個世界」，
+                        //    算不出「買 N 件要多少錢」⇒ 必須在列上就看得出這是約略值。
+                        //    把它畫成一個普通的價格會被當成精確報價。
+                        if (aggregated)
+                            text = "?? (approx.)".Loc(text);
+                    }
+
+                    listingTexts[item] = (key, text);
+                    return text;
 
                 }
 
-                return "错误 - 无物品列表（可能是 Universalis 连接问题）";
+                return "ERROR - No Listings (Possible Universalis Connection Issue)".Loc();
             }
 
             public override void DrawColumn(Ingredient item, int _)
@@ -391,38 +581,61 @@ namespace Artisan.UI.Tables
                 if (item.MarketboardData != null)
                 {
                     ImGui.Text($"{ToName(item)}");
-                    if (Lifestream && CheapestListings.ContainsKey(item.Data.RowId) && item.Remaining > 0)
-                    {
-                        var server = CheapestListings[item.Data.RowId].World;
-                        if (ImGui.IsItemHovered())
-                        {
-                            ImGui.BeginTooltip();
-                            ImGui.Text($"点击前往 {server}.");
-                            ImGui.EndTooltip();
-                        }
 
-                        if (ImGui.IsItemClicked())
-                        {
-                            Chat.Instance.SendMessage($"/li {server} mb");
-                        }
+                    var degraded = item.MarketboardData.Source == MarketboardSource.Aggregated;
+                    var canTravel = Lifestream && CheapestListings.ContainsKey(item.Data.RowId) && item.Remaining > 0;
+
+                    // 「為什麼是約略」是起疑才查的資訊，所以放 tooltip；
+                    // 「這是約略值」本身已經在列上（見 ToName）。
+                    if ((degraded || canTravel) && ImGui.IsItemHovered())
+                    {
+                        ImGui.BeginTooltip();
+                        if (degraded)
+                            ImGui.Text("Universalis timed out on the full listings, so this is the lowest unit price from its summary endpoint - the quantity shown is 1 unit, not the amount you need.".Loc());
+                        if (degraded && MarketboardPricing.TryGetNpcPrice(item.Data, out var npcUnitPrice))
+                            ImGui.Text("An NPC sells it for ?? gil each, and that price is exact.".Loc(npcUnitPrice.ToString("N0")));
+                        if (canTravel)
+                            ImGui.Text("Click to travel to ??.".Loc(CheapestListings[item.Data.RowId].World));
+                        ImGui.EndTooltip();
+                    }
+
+                    if (canTravel && ImGui.IsItemClicked())
+                    {
+                        var result = LifestreamIPC.TravelToMarketboard(CheapestListings[item.Data.RowId].World);
+                        if (result == LifestreamIPC.TravelResult.NoWorld)
+                            Notify.Error("No world has this item listed, so there is nowhere to travel.".Loc());
+                        else if (result == LifestreamIPC.TravelResult.NotLoaded)
+                            Notify.Error("Lifestream is not loaded, so Artisan cannot travel to the market board.".Loc());
+                        else if (result == LifestreamIPC.TravelResult.Failed)
+                            Notify.Error("Could not ask Lifestream to travel. See the log for details.".Loc());
                     }
                 }
                 else if (P.Config.UniversalisOnDemand && P.Config.UseUniversalis)
                 {
                     if (item.Remaining == 0)
                     {
-                        ImGui.Text($"无需购买");
+                        ImGui.Text("No need to buy".Loc());
                         return;
                     }
 
-                    using var smallBtnStyle = ImRaii.PushStyle(ImGuiStyleVar.FramePadding, new Vector2(ImGui.GetStyle().FramePadding.X, 0));
-                    if (ImGui.Button($"获取价格"))
+                    if (item.MarketboardFetchFailed)
                     {
-                        P.UniversalsisClient.PlayerWorld = Svc.ClientState.LocalPlayer?.CurrentWorld.RowId;
-                        if (P.Config.LimitUnversalisToDC)
-                            Task.Run(() => P.UniversalsisClient.GetDCData(item.Data.RowId, ref item.MarketboardData));
-                        else
-                            Task.Run(() => P.UniversalsisClient.GetRegionData(item.Data.RowId, ref item.MarketboardData));
+                        ImGui.Text("Unable to fetch prices".Loc());
+                        return;
+                    }
+
+                    // 與 using ImRaii.PushStyle 推彈相同（到方法結束才彈），每幀每列不配置 Raii 物件。
+                    ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(ImGui.GetStyle().FramePadding.X, 0));
+                    try
+                    {
+                        if (ImGui.Button("Fetch Prices".Loc()))
+                        {
+                            CheapestServerColumn.RequestPrice(item);
+                        }
+                    }
+                    finally
+                    {
+                        ImGui.PopStyleVar();
                     }
                 }
             }
@@ -449,11 +662,36 @@ namespace Artisan.UI.Tables
                 {
                     var qty = item.MarketboardData.TotalQuantityOfUnits;
                     var listings = item.MarketboardData.TotalNumberOfListings;
+                    var truncated = item.MarketboardData.ListingsTruncated;
 
-                    return $"{listings:N0} 个列表 - 共 {qty:N0} 件物品";
+                    var key = new ForSaleTextKey(qty, listings, truncated, CultureInfo.CurrentCulture, Localization.PararmeterSymbol,
+                        "?? listings - ?? total items".Loc());
+                    if (texts.TryGetValue(item, out var hit) && hit.Key.Equals(key))
+                        return hit.Text;
+
+                    string text;
+                    // 🔴 「不知道」不可以畫成 0 —— 降級來源（aggregated 端點）根本沒有這兩個數字，
+                    //    而 $"{null:N0}" 會產生空字串，看起來像「查到了，結果是空的」。
+                    if (qty == null || listings == null)
+                        text = "?? listings - ?? total items".Loc("?", "?");
+
+                    // 🔴 被 listings=N 截斷時，Universalis 回的那兩個數字算的是「回傳的那幾筆」，
+                    //    不是市場真實總數 ⇒ 只能當下界講。
+                    else if (truncated)
+                        text = "?? listings - ?? total items".Loc($"{listings:N0}+", $"{qty:N0}+");
+                    else
+                        text = "?? listings - ?? total items".Loc($"{listings:N0}", $"{qty:N0}");
+
+                    texts[item] = (key, text);
+                    return text;
                 }
                 return "";
             }
+
+            // 文字只由這些輸入決定（含在地化文字、參數符號與目前文化）；都和上次相同就沿用，免得每幀每列重組字串。
+            private readonly record struct ForSaleTextKey(double? Qty, double? Listings, bool Truncated, CultureInfo Culture, string Symbol, string L1);
+
+            private readonly Dictionary<Ingredient, (ForSaleTextKey Key, string Text)> texts = new();
 
             public override void DrawColumn(Ingredient item, int _)
             {
@@ -468,18 +706,18 @@ namespace Artisan.UI.Tables
             {
                 Flags -= ImGuiTableColumnFlags.NoResize;
                 SetFlags(ItemFilter.GatherZone, ItemFilter.NoGatherZone, ItemFilter.TimedNode, ItemFilter.NonTimedNode);
-                SetNames("采集区域", "无采集区域", "定时节点", "非定时节点");
+                SetNames("Gather Zone".Loc(), "No Gather Zone".Loc(), "Timed Node".Loc(), "Non-Timed Node".Loc());
 
             }
             public override float Width
                 => _gatherItemLocationColumWidth;
 
             public override int Compare(Ingredient lhs, Ingredient rhs)
-                => lhs.GatherZone.PlaceName.Value.Name.ToString().CompareTo(rhs.GatherZone.PlaceName.Value.Name.ToString());
+                => lhs.GatherZoneName.CompareTo(rhs.GatherZoneName);
 
             public override void DrawColumn(Ingredient item, int idx)
             {
-                ImGui.Text(item.GatherZone.PlaceName.Value.Name.ToString());
+                ImGui.Text(item.GatherZoneName);
             }
 
             public override bool FilterFunc(Ingredient item)
@@ -506,7 +744,7 @@ namespace Artisan.UI.Tables
             {
                 Flags -= ImGuiTableColumnFlags.NoResize;
                 SetFlags(ItemFilter.NonCrystals, ItemFilter.Crystals);
-                SetNames("非水晶", "水晶");
+                SetNames("Non-Crystals".Loc(), "Crystals".Loc());
             }
 
 
@@ -518,7 +756,7 @@ namespace Artisan.UI.Tables
 
             public override void DrawColumn(Ingredient item, int idx)
             {
-                ImGui.Text(Svc.Data.Excel.GetSheet<ItemSearchCategory>().GetRow(item.Category).Name.ToString());
+                ImGui.Text(item.CategoryName);
             }
 
             public override bool FilterFunc(Ingredient item)
@@ -577,7 +815,7 @@ namespace Artisan.UI.Tables
             {
                 Flags -= ImGuiTableColumnFlags.NoResize;
                 SetFlags(ItemFilter.MissingItems, ItemFilter.NoMissingItems);
-                SetNames("缺失物品", "无缺失物品");
+                SetNames("Missing Items".Loc(), "No Missing Items".Loc());
             }
 
             public override float Width
@@ -602,7 +840,7 @@ namespace Artisan.UI.Tables
                             var owned = RetainerInfo.GetRetainerItemCount(LuminaSheets.RecipeSheet[i.Key].ItemResult.RowId) + CraftingListUI.NumberOfIngredient(LuminaSheets.RecipeSheet[i.Key].ItemResult.RowId);
                             if (SourceList.FindFirst(x => x.CraftedRecipe.RowId == i.Key, out var ingredient))
                             {
-                                sb.AppendLine($"{i.Value} 需求减少，因拥有 {(owned > ingredient.Required ? "至少" : "")}{Math.Min(ingredient.Required, owned)}x {i.Key.NameOfRecipe()}");
+                                sb.AppendLine("?? less is required due to having ????x ??".Loc(i.Value, owned > ingredient.Required ? "at least ".Loc() : "", Math.Min(ingredient.Required, owned), i.Key.NameOfRecipe()));
                             }
                         }
                     }
@@ -647,7 +885,7 @@ namespace Artisan.UI.Tables
             {
                 Flags -= ImGuiTableColumnFlags.NoResize;
                 SetFlags(ItemFilter.Crafted, ItemFilter.Gathered, ItemFilter.Fishing, ItemFilter.Vendor, ItemFilter.MonsterDrop, ItemFilter.Unknown);
-                SetNames("Crafted", "Gathered", "Fishing", "Vendor", "Monster Drop", "Unknown");
+                SetNames("Crafted".Loc(), "Gathered".Loc(), "Fishing".Loc(), "Vendor".Loc(), "Monster Drop".Loc(), "Unknown".Loc());
             }
 
 
@@ -657,18 +895,22 @@ namespace Artisan.UI.Tables
             public override int Compare(Ingredient lhs, Ingredient rhs)
                 => string.Join(", ", lhs.Sources).CompareTo(string.Join(", ", rhs.Sources));
 
+            private readonly Dictionary<Ingredient, JoinedText> texts = new();
+
             public override void DrawColumn(Ingredient item, int idx)
             {
-                List<string> outputs = new();
+                if (!texts.TryGetValue(item, out var text))
+                    texts[item] = text = new JoinedText();
+                var outputs = text.Begin();
 
-                if (item.Sources.Contains(1)) outputs.Add("Crafted");
-                if (item.Sources.Contains(2)) outputs.Add("Gathered");
-                if (item.Sources.Contains(3)) outputs.Add("Fishing");
-                if (item.Sources.Contains(4)) outputs.Add("Vendor");
-                if (item.Sources.Contains(5)) outputs.Add("Monster Drop");
-                if (item.Sources.Contains(-1)) outputs.Add("Unknown");
+                if (item.Sources.Contains(1)) outputs.Add("Crafted".Loc());
+                if (item.Sources.Contains(2)) outputs.Add("Gathered".Loc());
+                if (item.Sources.Contains(3)) outputs.Add("Fishing".Loc());
+                if (item.Sources.Contains(4)) outputs.Add("Vendor".Loc());
+                if (item.Sources.Contains(5)) outputs.Add("Monster Drop".Loc());
+                if (item.Sources.Contains(-1)) outputs.Add("Unknown".Loc());
 
-                ImGui.Text($"{string.Join(", ", outputs)}");
+                ImGui.Text(text.End());
             }
 
             public override bool FilterFunc(Ingredient item)
@@ -685,36 +927,62 @@ namespace Artisan.UI.Tables
             }
         }
 
+        // 彈出視窗 ID 與 item.Data.RowId.ToString() 同字，在堆疊上格式化；推彈與 using ImRaii.Popup 相同（開著才 EndPopup）。
         private void OpenContextMenu(object? sender, Ingredient item)
         {
-            if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
-                ImGui.OpenPopup(item.Data.RowId.ToString());
+            Span<char> idBuf = stackalloc char[16];
+            item.Data.RowId.TryFormat(idBuf, out var idLen);
+            ReadOnlySpan<char> popupId = idBuf[..idLen];
 
-            using var popup = ImRaii.Popup(item.Data.RowId.ToString());
-            if (!popup)
+            if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
+                ImGui.OpenPopup(popupId);
+
+            if (!ImGui.BeginPopup(popupId))
                 return;
 
+            try
+            {
+                DrawContextMenuItems(item);
+            }
+            finally
+            {
+                ImGui.EndPopup();
+            }
+        }
+
+        private void DrawContextMenuItems(Ingredient item)
+        {
             DrawGatherItem(item);
-            DrawSearchItem(item);
-            DrawItemVendorLookup(item);
-            DrawMonsterLootLookup(item);
-            DrawMarketBoardLookup(item);
+            DrawAddToAutoGather(item);
+            DrawSearchItem(item.Data.RowId, item.Data.Name.ToString());
+            DrawItemVendorLookup(item.Data.RowId, item.Data.Name.ToString());
+            DrawMonsterLootLookup(item.Data.RowId, item.Data.Name.ToString());
+            DrawMarketBoardLookup(item.Data.RowId, item.Data.Name.ToDalamudString().ToString());
             DrawFilterOnCrafts(item);
             DrawRestockFromRetainer(item);
             //DrawCraftThisItem(item);
         }
 
-        private void DrawMarketBoardLookup(Ingredient item)
+        internal static void DrawMarketBoardLookup(uint itemId, string itemName)
         {
 
-            if (item.Data.RowId == 0)
+            if (itemId == 0)
                 return;
 
-            if (Marketboard)
+            // 優先交給 Marketbuddy；它拒絕或端點不在時，MarketBoardPlugin 在就退回原本的 /pmb。
+            if (MarketbuddyIPC.CanOpen(itemId))
             {
-                if (ImGui.Selectable("Market Board Lookup"))
+                var clicked = ImGui.Selectable("Check Market Prices (Marketbuddy)".Loc());
+                if (ImGui.IsItemHovered())
+                    ImGuiEx.SetTooltip("Opens Marketbuddy's Market Lookup window at this item. It shows prices you have seen on the market board yourself.".Loc());
+                if (clicked && !MarketbuddyIPC.TryOpen(itemId) && Marketboard)
+                    Chat.Instance.SendMessage($"/pmb {itemName}");
+            }
+            else if (Marketboard)
+            {
+                if (ImGui.Selectable("Market Board Lookup".Loc()))
                 {
-                    Chat.Instance.SendMessage($"/pmb {item.Data.Name.ToDalamudString()}");
+                    Chat.Instance.SendMessage($"/pmb {itemName}");
                 }
             }
         }
@@ -726,17 +994,17 @@ namespace Artisan.UI.Tables
 
             if (RetainerInfo.GetReachableRetainerBell() == null)
             {
-                ImGui.TextDisabled($"Fetch From Retainer (please stand by a bell)");
+                ImGui.TextDisabled("Fetch From Retainer (please stand by a bell)".Loc());
             }
             else
             {
                 if (RetainerInfo.TM.IsBusy)
                 {
-                    ImGui.TextDisabled($"Currently fetching. Please wait.");
+                    ImGui.TextDisabled("Currently fetching. Please wait.".Loc());
                     return;
                 }
 
-                if (!ImGui.Selectable("Fetch From Retainer"))
+                if (!ImGui.Selectable("Fetch From Retainer".Loc()))
                     return;
 
                 var howManyToGet = item.Required - item.Inventory;
@@ -752,7 +1020,7 @@ namespace Artisan.UI.Tables
             if (item.Data.RowId == 0)
                 return;
 
-            if (FilteredItems.Count == Items.Count || Headers.Any(x => x.FilterFunc(item)))
+            if (!CraftFiltered || Headers.Any(x => x.FilterFunc(item)))
             {
                 if (isOnList == null)
                 {
@@ -761,48 +1029,47 @@ namespace Artisan.UI.Tables
 
                 if (item.Sources.Contains(1) && isOnList.Value)
                 {
-                    if (ImGui.Selectable($"Show ingredients used for this"))
+                    if (ImGui.Selectable("Show ingredients used for this".Loc()))
                     {
-                        FilteredItems.Clear();
-                        var idx = 0;
-                        FilteredItems.Add((item, idx));
-                        idx++;
+                        var craftFilterSet = new HashSet<Ingredient> { item };
                         foreach (var ingredient in CraftingListHelpers.GetIngredientRecipe(item.Data.RowId).Value.Ingredients().Where(x => x.Amount > 0))
                         {
                             if (Items.FindFirst(x => x.Data.RowId == ingredient.Item.RowId, out var result))
-                                FilteredItems.Add((result, idx));
-                            idx++;
+                                craftFilterSet.Add(result);
                         }
 
+                        _craftFilterSet = craftFilterSet;
                         CraftFiltered = true;
+                        FilterDirty = true;
                     }
                 }
             }
 
             if (CraftFiltered)
             {
-                if (!ImGui.Selectable($"Clear Filters"))
+                if (!ImGui.Selectable("Clear Filters".Loc()))
                     return;
 
                 CraftFiltered = false;
+                _craftFilterSet = null;
                 FilterDirty = true;
 
             }
         }
 
-        private static void DrawMonsterLootLookup(Ingredient item)
+        internal static void DrawMonsterLootLookup(uint itemId, string itemName)
         {
-            if (item.Data.RowId == 0)
+            if (itemId == 0)
                 return;
 
             if (MonsterLookup)
             {
-                if (!ImGui.Selectable("Monster Loot Lookup"))
+                if (!ImGui.Selectable("Monster Loot Lookup".Loc()))
                     return;
 
                 try
                 {
-                    Chat.Instance.SendMessage($"/mloot {item.Data.Name.ToString()}");
+                    Chat.Instance.SendMessage($"/mloot {itemName}");
                 }
                 catch (Exception e)
                 {
@@ -811,25 +1078,25 @@ namespace Artisan.UI.Tables
             }
             else
             {
-                ImGui.TextDisabled("Monster Loot Lookup (Please install Monster Loot Hunter)");
+                ImGui.TextDisabled("Monster Loot Lookup (Please install Monster Loot Hunter)".Loc());
             }
         }
 
-        private static void DrawItemVendorLookup(Ingredient item)
+        internal static void DrawItemVendorLookup(uint itemId, string itemName)
         {
-            if (item.Data.RowId == 0)
+            if (itemId == 0)
                 return;
 
             if (ItemVendor)
             {
-                if (ItemVendorLocation.ItemHasVendor(item.Data.RowId))
+                if (ItemVendorLocation.ItemHasVendor(itemId))
                 {
-                    if (!ImGui.Selectable("Item Vendor Lookup"))
+                    if (!ImGui.Selectable("Item Vendor Lookup".Loc()))
                         return;
 
                     try
                     {
-                        ItemVendorLocation.OpenContextMenu(item.Data.RowId);
+                        ItemVendorLocation.OpenContextMenu(itemId);
                     }
                     catch (Exception e)
                     {
@@ -839,21 +1106,21 @@ namespace Artisan.UI.Tables
             }
             else
             {
-                ImGui.TextDisabled("Item Vendor Lookup (Please install Item Vendor Location)");
+                ImGui.TextDisabled("Item Vendor Lookup (Please install Item Vendor Location)".Loc());
             }
         }
 
-        private static void DrawSearchItem(Ingredient item)
+        internal static void DrawSearchItem(uint itemId, string itemName)
         {
-            if (item.Data.RowId == 0)
+            if (itemId == 0)
                 return;
 
-            if (!ImGui.Selectable("Search for Item"))
+            if (!ImGui.Selectable("Search for Item".Loc()))
                 return;
 
             try
             {
-                SearchItem(item.Data.RowId);
+                SearchItem(itemId);
             }
             catch (Exception e)
             {
@@ -869,7 +1136,7 @@ namespace Artisan.UI.Tables
 
             if (GatherBuddy)
             {
-                if (!ImGui.Selectable("Gather Item"))
+                if (!ImGui.Selectable("Gather Item".Loc()))
                     return;
 
                 try
@@ -886,7 +1153,157 @@ namespace Artisan.UI.Tables
             }
             else
             {
-                ImGui.TextDisabled("Gather Item (Please install Gatherbuddy)");
+                ImGui.TextDisabled("Gather Item (Please install Gatherbuddy)".Loc());
+            }
+        }
+
+        /// <summary>
+        /// 缺料時把這項的所需數量加進 GatherBuddy 的自動採集清單，不下 /gather、加完也不自動開始；
+        /// 開始採集是緊接在下面、要使用者自己按的另一個選單項。
+        /// 缺料為 0 時刻意留一行灰字而不是隱藏：使用者要看得出「不是壞了，是不缺」。
+        /// </summary>
+        private static void DrawAddToAutoGather(Ingredient item)
+        {
+            if (item.Data.RowId == 0 || item.Sources.Contains(1))
+                return;
+            if (!item.Sources.Contains(2) && !item.Sources.Contains(3))
+                return;
+
+            if (!GatherBuddyIPC.Supported)
+            {
+                ImGui.TextDisabled("Add to Auto-Gather List (needs a newer Gatherbuddy Reborn)".Loc());
+                return;
+            }
+
+            // 選單照舊在點選後關閉：開始鍵同時會出現在工具列上，下次打開選單也在這一項下面。
+            var missing = item.Remaining;
+            if (missing <= 0)
+                ImGui.TextDisabled("Add to Auto-Gather List (none missing)".Loc());
+            else if (GatherBuddyIPC.SupportsSetQuantity)
+                DrawRaiseAutoGatherTarget(item, missing);
+            else
+                DrawAddRequiredToAutoGather(item, missing);
+
+            GatherBuddyStartButton.Draw(inContextMenu: true, sameLine: false);
+        }
+
+        // 設定語意：目標拉到所需數量、原本不低於它就不動，重按或重新載入都不會疊加，所以這條路徑沒有「再加入一次」。
+        private static void DrawRaiseAutoGatherTarget(Ingredient item, int missing)
+        {
+            var itemId   = item.Data.RowId;
+            var name     = item.Data.Name.ToString();
+            var required = item.Required;
+            var target   = GatherBuddyIPC.GetAutoGatherListQuantityForDisplay(itemId);
+
+            if (target >= required)
+            {
+                ImGui.TextDisabled("Gatherbuddy auto-gather target: ??x (covers the Required amount)".Loc(target));
+                if (ImGui.IsItemHovered())
+                    ImGuiEx.SetTooltip("GatherBuddy counts what you already have and keeps gathering until it reaches its target, so nothing needs to change. A higher target (for example from another list) is never lowered.".Loc()
+                                       + "\n" + "With GatherBuddy's 'Check Retainer Inventories' off, it only counts your own inventory.".Loc());
+                return;
+            }
+
+            var clicked = ImGui.Selectable("Set Gatherbuddy auto-gather target to ??x (the Required amount)".Loc(required));
+            if (ImGui.IsItemHovered())
+            {
+                var help = "GatherBuddy counts what you already have and keeps gathering until you have this many, so Artisan gives it the Required amount rather than only what is missing (??).".Loc(missing);
+                if (target > 0)
+                    help += "\n" + "Its current target is ??x.".Loc(target);
+                ImGuiEx.SetTooltip(help + "\n" + "With GatherBuddy's 'Check Retainer Inventories' off, it only counts your own inventory.".Loc()
+                                   + TimedGatherHint(item, missing));
+            }
+
+            if (!clicked)
+                return;
+
+            var outcome = GatherBuddyIPC.RaiseAutoGatherTarget(itemId, required, out var before);
+            Svc.Log.Information($"[Artisan] 右鍵設定 GatherBuddy 目標：道具 {itemId}，所需數量 {required}、剩餘需求 {missing}、對方原本目標 {before}（-1＝問不到），結果 {outcome}。");
+            switch (outcome)
+            {
+                case GatherBuddyIPC.TargetOutcome.Raised:
+                    GatherBuddyStartButton.OnAdded();
+                    Notify.Success("Gatherbuddy's auto-gather target for ?? is now ??x.".Loc(name, required));
+                    break;
+                case GatherBuddyIPC.TargetOutcome.AlreadyCovered:
+                    GatherBuddyStartButton.OnAdded();
+                    Notify.Info("Gatherbuddy's target for ?? is already ??x; left unchanged.".Loc(name, before));
+                    break;
+                default:
+                    Notify.Error(before < 0
+                        ? "Could not read Gatherbuddy's current target for ??; nothing was changed.".Loc(name)
+                        : "Gatherbuddy could not take ?? (no gathering node for it).".Loc(name));
+                    break;
+            }
+        }
+
+        private static readonly TimedHintCache<GatherBuddyIPC.TimedEstimate?> TimedHintEstimates = new();
+
+        /// <summary>
+        /// 限時採集點素材的右鍵提示多一行預估採集時間與市價（寫法同送出前的確認面板）；其他素材回空字串、提示不變。
+        /// 只在 hover 時呼叫；對方的估計依 (道具, 數量) 快取幾秒，不是每幀跨插件呼叫。只顯示，不影響按下後的動作。
+        /// </summary>
+        private static string TimedGatherHint(Ingredient item, int missing)
+        {
+            // 同確認面板：GatherBuddy 不估魚。
+            if (!item.Sources.Contains(2))
+                return string.Empty;
+
+            var itemId = item.Data.RowId;
+            var now    = Environment.TickCount64;
+            if (!TimedHintEstimates.TryGet(itemId, missing, now, out var estimate))
+            {
+                estimate = GatherBuddyIPC.GetTimedGatherEstimate(itemId, missing);
+                TimedHintEstimates.Put(itemId, missing, now, estimate);
+            }
+
+            if (!TimedGatherConfirmRules.IsTimedCandidate(estimate?.Status, item.TimedNode))
+                return string.Empty;
+
+            var price = TimedGatherConfirm.DescribePrice(item, missing);
+            return "\n" + TimedGatherConfirmRules.HintLine("Timed node: ??, market price ??".Loc(),
+                TimedGatherConfirm.EstimateText(estimate), price.Known ? price.Text : null);
+        }
+
+        // 舊版對方（沒有設定端點）的累加路徑。對方是累加數量：這份清單本次送過的就不再自動送，
+        // 要再送只能走明寫「再加入一次」的那一項（例如使用者已經從對方清單拿掉了）。
+        private static void DrawAddRequiredToAutoGather(Ingredient item, int missing)
+        {
+            var listId   = item.OriginList.ID;
+            var itemId   = item.Data.RowId;
+            var name     = item.Data.Name.ToString();
+            var required = item.Required;
+            var sent     = GatherBuddyIPC.SentFromList(listId, itemId);
+            var again    = sent >= required;
+
+            var clicked = ImGui.Selectable(again
+                ? "Add ??x to Gatherbuddy Auto-Gather List again".Loc(required)
+                : "Add ??x (the Required amount) to Gatherbuddy Auto-Gather List".Loc(required));
+
+            if (ImGui.IsItemHovered())
+            {
+                var help = again
+                    ? "This list already sent ??x of it to GatherBuddy since Artisan was loaded, and GatherBuddy adds on top of what its list already has. Only send it again if you removed it from GatherBuddy's list.".Loc(sent)
+                    : "GatherBuddy counts what you already have and keeps gathering until you have this many, so Artisan gives it the Required amount rather than only what is missing (??).".Loc(missing);
+                if (!again && sent > 0)
+                    help += "\n" + "This list already sent ??x since Artisan was loaded, so only the other ??x is added.".Loc(sent, required - sent);
+                ImGuiEx.SetTooltip(help + "\n" + "With GatherBuddy's 'Check Retainer Inventories' off, it only counts your own inventory.".Loc()
+                                   + TimedGatherHint(item, missing));
+            }
+
+            if (!clicked)
+                return;
+
+            var added = GatherBuddyIPC.AddRequiredToAutoGatherList(listId, itemId, required, again);
+            Svc.Log.Information($"[Artisan] 右鍵把道具 {itemId} 加進 GatherBuddy：清單 {listId}，所需數量 {required}、剩餘需求 {missing}、本次已送 {sent}、再加入一次={again}，這次送 {added?.ToString() ?? "失敗"}。");
+            if (added is > 0)
+            {
+                GatherBuddyStartButton.OnAdded();
+                Notify.Success("Added ??x ?? to Gatherbuddy's auto-gather list.".Loc(added.Value, name));
+            }
+            else if (added == null)
+            {
+                Notify.Error("Gatherbuddy could not take ?? (no gathering node for it).".Loc(name));
             }
         }
     }

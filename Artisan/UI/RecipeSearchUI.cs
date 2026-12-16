@@ -14,6 +14,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
+using TcUiKit;
 
 namespace Artisan.UI;
 
@@ -61,8 +62,6 @@ internal static class RecipeSearchUI
     private static int lastFrame = -10;
 
     private static RecipeSearchSettings S => P.Config.RecipeSearch ??= new();
-
-    private static float Px(float x) => x * ImGui.GetFontSize() / 16f;
 
     /// <summary>清單編輯器的［用搜尋加入…］：主視窗切到本分頁，加入目標設成這份清單。</summary>
     internal static void OpenFor(NewCraftingList list)
@@ -315,7 +314,7 @@ internal static class RecipeSearchUI
     {
         var s = S;
 
-        ImGui.SetNextItemWidth(Px(220));
+        ImGui.SetNextItemWidth(TcUi.Px(220));
         if (ImGui.InputTextWithHint("##RecipeSearchText", "Name or ID".Loc(), ref s.Text, TextMaxBytes))
             SettingChanged(TypingDelayMs);
         Tip("Matches item names as plain text (not case-sensitive). A number also matches the recipe ID or the item ID.".Loc());
@@ -330,7 +329,7 @@ internal static class RecipeSearchUI
         ImGui.TextUnformatted("Add to:".Loc());
         ImGui.SameLine();
         var target = TargetList();
-        ImGui.SetNextItemWidth(Px(200));
+        ImGui.SetNextItemWidth(TcUi.Px(200));
         using (var combo = ImRaii.Combo("##RecipeSearchTarget", target?.Name ?? "(choose a list)".Loc()))
         {
             if (combo)
@@ -387,7 +386,7 @@ internal static class RecipeSearchUI
 
         ImGui.TextUnformatted("Level".Loc());
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(Px(48));
+        ImGui.SetNextItemWidth(TcUi.Px(48));
         if (ImGui.InputInt("##RecipeSearchMinLevel", ref s.MinLevel, 0, 0))
         {
             s.MinLevel = Math.Clamp(s.MinLevel, 1, Math.Max(1, idx.MaxLevel));
@@ -396,7 +395,7 @@ internal static class RecipeSearchUI
         ImGui.SameLine();
         ImGui.TextUnformatted("~");
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(Px(48));
+        ImGui.SetNextItemWidth(TcUi.Px(48));
         if (ImGui.InputInt("##RecipeSearchMaxLevel", ref s.MaxLevel, 0, 0))
         {
             s.MaxLevel = Math.Clamp(s.MaxLevel, 1, Math.Max(1, idx.MaxLevel));
@@ -406,7 +405,7 @@ internal static class RecipeSearchUI
         ImGui.SameLine();
         ImGui.TextUnformatted("Stars".Loc());
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(Px(80));
+        ImGui.SetNextItemWidth(TcUi.Px(80));
         using (var combo = ImRaii.Combo("##RecipeSearchStars", StarsLabel(s.Stars)))
         {
             if (combo)
@@ -425,7 +424,7 @@ internal static class RecipeSearchUI
         ImGui.SameLine();
         ImGui.TextUnformatted("Category".Loc());
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(Px(160));
+        ImGui.SetNextItemWidth(TcUi.Px(160));
         var catName = s.UiCategory == 0 ? "Any".Loc() : idx.Categories.FirstOrDefault(x => x.Id == s.UiCategory).Name ?? $"#{s.UiCategory}";
         using (var combo = ImRaii.Combo("##RecipeSearchCategory", catName))
         {
@@ -459,7 +458,7 @@ internal static class RecipeSearchUI
 
         ImGui.TextUnformatted("Sort".Loc());
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(Px(120));
+        ImGui.SetNextItemWidth(TcUi.Px(120));
         using (var combo = ImRaii.Combo("##RecipeSearchSort", SortLabel(s.Sort)))
         {
             if (combo)
@@ -499,7 +498,7 @@ internal static class RecipeSearchUI
     {
         ImGui.TextUnformatted(label);
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(Px(64));
+        ImGui.SetNextItemWidth(TcUi.Px(64));
         var changed = false;
         using var combo = ImRaii.Combo(id, TriLabel(value));
         if (combo)
@@ -630,19 +629,19 @@ internal static class RecipeSearchUI
 
         var block = AddBlockReason(target);
         var flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.ScrollY | ImGuiTableFlags.SizingFixedFit;
-        using var table = ImRaii.Table("##RecipeSearchResults", 8, flags, new Vector2(0, Math.Max(Px(120), ImGui.GetContentRegionAvail().Y)));
+        using var table = ImRaii.Table("##RecipeSearchResults", 8, flags, new Vector2(0, Math.Max(TcUi.Px(120), ImGui.GetContentRegionAvail().Y)));
         if (!table)
             return;
 
         ImGui.TableSetupScrollFreeze(0, 1);
-        ImGui.TableSetupColumn("##sel", ImGuiTableColumnFlags.WidthFixed, Px(24));
+        ImGui.TableSetupColumn("##sel", ImGuiTableColumnFlags.WidthFixed, TcUi.Px(24));
         ImGui.TableSetupColumn("Item".Loc(), ImGuiTableColumnFlags.WidthStretch);
-        ImGui.TableSetupColumn("Job".Loc(), ImGuiTableColumnFlags.WidthFixed, Px(90));
-        ImGui.TableSetupColumn("Crafted before".Loc(), ImGuiTableColumnFlags.WidthFixed, Px(56));
-        ImGui.TableSetupColumn("Yield".Loc(), ImGuiTableColumnFlags.WidthFixed, Px(40));
-        ImGui.TableSetupColumn("Amount".Loc(), ImGuiTableColumnFlags.WidthFixed, Px(60));
-        ImGui.TableSetupColumn("Crafts".Loc(), ImGuiTableColumnFlags.WidthFixed, Px(60));
-        ImGui.TableSetupColumn("##add", ImGuiTableColumnFlags.WidthFixed, Px(56));
+        ImGui.TableSetupColumn("Job".Loc(), ImGuiTableColumnFlags.WidthFixed, TcUi.Px(90));
+        ImGui.TableSetupColumn("Crafted before".Loc(), ImGuiTableColumnFlags.WidthFixed, TcUi.Px(56));
+        ImGui.TableSetupColumn("Yield".Loc(), ImGuiTableColumnFlags.WidthFixed, TcUi.Px(40));
+        ImGui.TableSetupColumn("Amount".Loc(), ImGuiTableColumnFlags.WidthFixed, TcUi.Px(60));
+        ImGui.TableSetupColumn("Crafts".Loc(), ImGuiTableColumnFlags.WidthFixed, TcUi.Px(60));
+        ImGui.TableSetupColumn("##add", ImGuiTableColumnFlags.WidthFixed, TcUi.Px(56));
         ImGui.TableHeadersRow();
 
         // Begin 把這個區域變數的位址記進 ImGui；離開迴圈的每一條路都要 End。

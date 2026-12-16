@@ -33,8 +33,6 @@ internal sealed class NqMaterialCheckView(NewCraftingList list) : IDisposable
 
     public void Dispose() => check.Dispose();
 
-    private static float Px(float x) => x * ImGui.GetFontSize() / 16f;
-
     /// <returns>true＝清單選項改了（呼叫端要重建素材表）。</returns>
     internal bool Draw()
     {
@@ -153,12 +151,12 @@ internal sealed class NqMaterialCheckView(NewCraftingList list) : IDisposable
         if (rows.Count == 0)
             return;
         using var table = ImRaii.Table("###NqMaterialCheckTable", 3, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.ScrollY | ImGuiTableFlags.Resizable,
-            new Vector2(0, Math.Max(Px(120), ImGui.GetContentRegionAvail().Y)));
+            new Vector2(0, Math.Max(TcUi.Px(120), ImGui.GetContentRegionAvail().Y)));
         if (!table)
             return;
         ImGui.TableSetupScrollFreeze(0, 1);
-        ImGui.TableSetupColumn("Item".Loc(), ImGuiTableColumnFlags.WidthFixed, Px(220));
-        ImGui.TableSetupColumn("Result###NqMatResult".Loc(), ImGuiTableColumnFlags.WidthFixed, Px(150));
+        ImGui.TableSetupColumn("Item".Loc(), ImGuiTableColumnFlags.WidthFixed, TcUi.Px(220));
+        ImGui.TableSetupColumn("Result###NqMatResult".Loc(), ImGuiTableColumnFlags.WidthFixed, TcUi.Px(150));
         ImGui.TableSetupColumn("Reason###NqMatReason".Loc(), ImGuiTableColumnFlags.WidthStretch);
         ImGui.TableHeadersRow();
 

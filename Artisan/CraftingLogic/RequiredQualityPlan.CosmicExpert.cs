@@ -81,15 +81,10 @@ internal static partial class RequiredQualityPlan
         }
 
         var outcome = RequiredQualityPlanSolver.EvaluateNormal(craft, entry.Steps);
-        if (!outcome.Backloaded)
+        if (OutcomeRejection(outcome) is { } bad)
         {
-            note = back + "Raphael 的解不是後置進展（進展開始之後還有品質動作）。";
-            fallback = new(FallbackReason.NotBackloaded);
-        }
-        else if (!outcome.Done)
-        {
-            note = back + "Raphael 的解在全通常狀態下做不完。";
-            fallback = new(FallbackReason.NormalUnfinished);
+            note = back + bad.Why;
+            fallback = new(bad.Reason);
         }
         else if (outcome.Quality < target)
         {

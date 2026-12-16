@@ -66,6 +66,12 @@ internal static partial class RequiredQualityPlan
     private static bool PoolSupported(CraftState craft)
         => craft.ConditionFlags != 0 && (craft.ConditionFlags & (ConditionFlags.Excellent | ConditionFlags.Poor)) == 0;
 
+    // TryCreate 與 TryCreateCosmicExpertMacro 共用的前兩關（先判後置進展、再判全通常做得完）；null＝兩關都過。
+    private static (string Why, FallbackReason Reason)? OutcomeRejection(RequiredQualityPlanSolver.NormalOutcome outcome)
+        => !outcome.Backloaded ? ("Raphael 的解不是後置進展（進展開始之後還有品質動作）。", FallbackReason.NotBackloaded)
+         : !outcome.Done ? ("Raphael 的解在全通常狀態下做不完。", FallbackReason.NormalUnfinished)
+         : null;
+
     private static string Key(CraftState craft)
         => $"{RaphaelCache.GetFailureKey(craft)}/{(craft.Specialist ? "S" : "-")}{(craft.UnlockedManipulation ? "M" : "-")}";
 
@@ -206,15 +212,10 @@ internal static partial class RequiredQualityPlan
 
         var outcome = RequiredQualityPlanSolver.EvaluateNormal(craft, entry.Steps);
         var required = craft.CraftRequiredQuality;
-        if (!outcome.Backloaded)
+        if (OutcomeRejection(outcome) is { } bad)
         {
-            note = back + "Raphael 的解不是後置進展（進展開始之後還有品質動作）。";
-            fallback = new(FallbackReason.NotBackloaded);
-        }
-        else if (!outcome.Done)
-        {
-            note = back + "Raphael 的解在全通常狀態下做不完。";
-            fallback = new(FallbackReason.NormalUnfinished);
+            note = back + bad.Why;
+            fallback = new(bad.Reason);
         }
         else if (outcome.Quality < required)
         {

@@ -671,7 +671,7 @@ namespace Artisan.CraftingLogic.Solvers
 
         internal static ProcessStartInfo CliStartInfo(string arguments) => new()
         {
-            FileName = Path.Join(Path.GetDirectoryName(Svc.PluginInterface.AssemblyLocation.FullName), "raphael-cli.exe"),
+            FileName = CliPath,
             Arguments = arguments,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -1038,9 +1038,11 @@ namespace Artisan.CraftingLogic.Solvers
         // 組件位置在這次載入期間不變，只記路徑；檔案在不在照舊每次問（中途刪掉或補回都跟得上）。
         private static string? cliPath;
 
+        internal static string CliPath => cliPath ??= Path.Join(Path.GetDirectoryName(Svc.PluginInterface.AssemblyLocation.FullName), "raphael-cli.exe");
+
         internal static bool CLIExists()
         {
-            return File.Exists(cliPath ??= Path.Join(Path.GetDirectoryName(Svc.PluginInterface.AssemblyLocation.FullName), "raphael-cli.exe"));
+            return File.Exists(CliPath);
         }
 
         /// <summary>勾選框標籤（在地化文字＋<c>##鍵</c>）：文字與鍵都沒變就沿用上一次組好的字串。只在繪製執行緒用。</summary>

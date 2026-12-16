@@ -138,7 +138,6 @@ namespace Artisan.CraftingLists
                 job.Recipes.Add((id, cap, collectable));
             }
 
-            var cli = Path.Join(Path.GetDirectoryName(Svc.PluginInterface.AssemblyLocation.FullName), "raphael-cli.exe");
             var limit = TimeSpan.FromMinutes(Math.Max(3, P.Config.RaphaelSolverConfig.TimeOutMins));
             var fingerprint = Fingerprint(list);
 
@@ -154,11 +153,11 @@ namespace Artisan.CraftingLists
             running = true;
             Live[this] = 0;
             var jobList = jobs.Values.ToList();
-            Task.Run(() => Run(nodes, pre, jobList, cli, limit, fingerprint, token));
+            Task.Run(() => Run(nodes, pre, jobList, limit, fingerprint, token));
             return true;
         }
 
-        private void Run(List<NqCheckNode> nodes, Dictionary<uint, SolveResult> pre, List<SolveJob> jobs, string cli, TimeSpan limit, string fingerprint, CancellationToken token)
+        private void Run(List<NqCheckNode> nodes, Dictionary<uint, SolveResult> pre, List<SolveJob> jobs, TimeSpan limit, string fingerprint, CancellationToken token)
         {
             var sw = Stopwatch.StartNew();
             try
@@ -167,7 +166,7 @@ namespace Artisan.CraftingLists
                 foreach (var job in jobs)
                 {
                     token.ThrowIfCancellationRequested();
-                    var run = OutputCache.TryGetValue(job.Args, out var cached) ? new CliRun(cached, SolveFail.None, "") : RunCli(cli, job.Args, limit, token);
+                    var run = OutputCache.TryGetValue(job.Args, out var cached) ? new CliRun(cached, SolveFail.None, "") : RunCli(job.Args, limit, token);
                     foreach (var (id, target, collectable) in job.Recipes)
                         solves[id] = ToResult(run, target, collectable);
                     if (run.Fail == SolveFail.None && int.TryParse(LastLine(run.Output), out _))
@@ -210,20 +209,9 @@ namespace Artisan.CraftingLists
                 : new(outcome, quality, target, SolveFail.None, "", collectable);
         }
 
-        private static CliRun RunCli(string cli, string args, TimeSpan limit, CancellationToken token)
+        private static CliRun RunCli(string args, TimeSpan limit, CancellationToken token)
         {
-            using var process = new Process
-            {
-                StartInfo = new ProcessStartInfo
-                {
-                    FileName = cli,
-                    Arguments = args,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                },
-            };
+            using var process = new Process { StartInfo = RaphaelCache.CliStartInfo(args) };
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             process.Start();
             try

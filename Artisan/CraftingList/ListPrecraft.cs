@@ -158,14 +158,7 @@ namespace Artisan.CraftingLists
                 return false;
             }
 
-            var entries = new List<uint>();
-            var flags = new List<bool>();
-            foreach (var step in plan.Steps)
-            {
-                entries.AddRange(Enumerable.Repeat(step.RecipeId, step.Crafts));
-                var quick = step.Quick && !list.Recipes.Any(x => x.ID == step.RecipeId);
-                flags.AddRange(Enumerable.Repeat(quick, step.Crafts));
-            }
+            var (entries, flags) = Expand(list, plan.Steps.Select(s => (s.RecipeId, s.Crafts, s.Quick)));
 
             list.ExpandedList.InsertRange(index, entries);
             if (index < regionEnd)
@@ -246,9 +239,7 @@ namespace Artisan.CraftingLists
             for (var i = index + stale; i < l.Count;)
             {
                 var id = l[i];
-                var n = 1;
-                while (i + n < l.Count && l[i + n] == id)
-                    n++;
+                var n = ContiguousRun(list, i);
                 i += n;
 
                 if (!sheet.TryGetValue(id, out var r) || r.Number == 0)
@@ -316,14 +307,7 @@ namespace Artisan.CraftingLists
             slotNoticeSent = false;
 
             DropStale(l, index, stale);
-            var entries = new List<uint>();
-            var flags = new List<bool>();
-            foreach (var step in plan.Steps)
-            {
-                entries.AddRange(Enumerable.Repeat(step.RecipeId, step.Crafts));
-                var quick = step.Quick && !list.Recipes.Any(x => x.ID == step.RecipeId);
-                flags.AddRange(Enumerable.Repeat(quick, step.Crafts));
-            }
+            var (entries, flags) = Expand(list, plan.Steps.Select(s => (s.RecipeId, s.Crafts, s.Quick)));
             l.InsertRange(index, entries);
             regionQuick.Clear();
             regionQuick.AddRange(flags);
@@ -348,6 +332,20 @@ namespace Artisan.CraftingLists
             Svc.Log.Information($"{head}：先做 {steps}（共 {entries.Count} 件）；{bag}。{coverage}");
             ListConsumableForecast.CheckAndNotify(list, index, resumed ? "暫停後重算素材" : "整份清單規劃素材後");
             return true;
+        }
+
+        // 計畫的步驟照順序展開成清單項目與逐項的簡易製作旗標；清單裡已有的配方旗標一律 false（照該列自己的選項）。
+        private static (List<uint> Entries, List<bool> Flags) Expand(NewCraftingList list, IEnumerable<(uint RecipeId, int Crafts, bool Quick)> steps)
+        {
+            var entries = new List<uint>();
+            var flags = new List<bool>();
+            foreach (var step in steps)
+            {
+                entries.AddRange(Enumerable.Repeat(step.RecipeId, step.Crafts));
+                var quick = step.Quick && !list.Recipes.Any(x => x.ID == step.RecipeId);
+                flags.AddRange(Enumerable.Repeat(quick, step.Crafts));
+            }
+            return (entries, flags);
         }
 
         // 拿掉 [index, index+count) 這些還沒做的舊插入項目；之前已做完的不動。

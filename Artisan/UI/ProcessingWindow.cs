@@ -139,10 +139,7 @@ namespace Artisan.UI
                 return;
 
             Endurance.NotifyForcedStop("製作清單處理時發生錯誤");
-            CraftingListFunctions.Paused = true;
-            P.TM.Abort();
-            CraftingListFunctions.CLTM.Abort();
-            PreCrafting.Tasks.Clear();
+            PauseList();
             Svc.Chat.PrintError("[Artisan] " + "The crafting list hit an error and has been paused. Press Resume to try again, or Cancel to stop. Details are in the log.".Loc());
         }
 

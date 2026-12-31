@@ -6,6 +6,7 @@
 *.csx      text diff=csharp
 *.sln      text eol=lf
 *.csproj   text eol=lf
+*.net      binary
 
 .gitattributes export-ignore
 .gitignore     export-ignore

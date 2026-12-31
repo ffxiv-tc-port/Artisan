@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- SirenCraft（MIT，見同目錄 LICENSE／THIRD_PARTY_NOTICES.md）求解器原始碼，編成獨立的 SirenCraft.dll 隨 Artisan 出貨。
+       src/ 底下照上游原樣收錄，namespace 不改；刻意不收 CraftLog.cs（寫檔）、LiveCraft.cs（自帶背景執行緒）、AutoPilot.cs（依賴前兩者）。
+       權重 data/solver/expert.net 由 Artisan.csproj 複製進輸出目錄的 SirenCraft/；版本檢查在 Artisan 的 SirenSolverDefinition。 -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>SirenCraft</AssemblyName>
+    <RootNamespace>SirenCraft</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src/SirenCraft.Core/*.cs" />
+    <Compile Include="src/SirenCraft.Solver/*.cs" />
+  </ItemGroup>
+</Project>

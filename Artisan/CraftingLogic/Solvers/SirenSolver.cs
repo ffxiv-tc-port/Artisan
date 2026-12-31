@@ -53,9 +53,13 @@ public class SirenSolverDefinition : ISolverDefinition
         return null;
     }
 
-    /// <summary>設定檔沒指定解算器、之後會自動挑到 SirenCraft：Raphael 不替它求解、自動切換不寫入（寫了就變成「已指定 Raphael」）。</summary>
+    /// <summary>主開關與子選項都開、設定檔指定 Raphael（分不出是不是自動切換寫的）。不看臨時解算器，那由呼叫端判。</summary>
+    public static bool ReplacesRaphael(RecipeConfig? config)
+        => P.Config.SirenAutoSelect && P.Config.SirenReplaceRaphael && config?.SolverType == typeof(RaphaelSolverDefintion).FullName;
+
+    /// <summary>設定檔沒指定（或 <see cref="ReplacesRaphael"/>）、會自動挑到 SirenCraft：Raphael 不替它求解、自動切換不寫入。</summary>
     public static bool AutoPicks(RecipeConfig? config, CraftState craft)
-        => (config?.SolverType.Length ?? 0) == 0 && AutoPick(craft) != null;
+        => ((config?.SolverType.Length ?? 0) == 0 || ReplacesRaphael(config)) && AutoPick(craft) != null;
 }
 
 /// <summary>每一步把 Artisan 的局面轉成 SirenCraft 的局面，問一次 Advisor。同一局面的答案快取（決定性模擬會重複問同一串局面）。</summary>

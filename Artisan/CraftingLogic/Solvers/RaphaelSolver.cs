@@ -1102,7 +1102,8 @@ namespace Artisan.CraftingLogic.Solvers
                     }
                     var curStats = CharacterStats.GetCurrentStats();
                     //Svc.Log.Debug($"{curStats.Craftsmanship}/{craft.StatCraftsmanship} - {curStats.Control}/{craft.StatControl} - {curStats.CP}/{craft.StatCP}");
-                    if (liveStats && craft.StatCraftsmanship != curStats.Craftsmanship && solverIsRaph)
+                    // SirenCraft 接手的配方不用這份解，不講「對不上就不用」。
+                    if (liveStats && craft.StatCraftsmanship != curStats.Craftsmanship && solverIsRaph && !SirenSolverDefinition.AutoPicks(config, craft))
                     {
                         ImGuiEx.Text(ImGuiColors.DalamudRed, "Your Craftsmanship does not match the generated result - not used until it does.".Loc());
                         if (TcUi.Hovered())

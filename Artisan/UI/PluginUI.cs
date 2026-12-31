@@ -881,6 +881,16 @@ namespace Artisan.UI
                 ImGui.SameLine();
                 if (TcUi.InfoMarker())
                     TcUi.Tooltip("SirenCraft is an experimental solver. When on, recipes without an assigned solver use it whenever it supports them, ahead of Raphael and the standard/expert solvers. Recipes you assigned a solver to keep it, and recipes it does not support are picked as before.\nRaphael's automatic switch leaves these recipes alone (recipes it already switched count as assigned).\nThe recipe window does not simulate SirenCraft in advance: completion and quality show '?'.".Loc());
+                using (ImRaii.PushIndent())
+                {
+                    using (ImRaii.Disabled(!P.Config.SirenAutoSelect))
+                    {
+                        if (ImGui.Checkbox("Also use it on recipes assigned to Raphael".Loc(), ref P.Config.SirenReplaceRaphael))
+                            P.Config.Save();
+                    }
+                    if (TcUi.InfoMarker())
+                        TcUi.Tooltip("When on, recipes whose assigned solver is Raphael also use SirenCraft whenever it supports them. Recipes assigned to a macro, the standard or expert solver, or any other solver keep it.\nArtisan cannot tell a Raphael assignment written by Raphael's automatic switch from one you picked yourself, so both are replaced. To use Raphael on such a recipe, turn this off.\nSaved recipe settings are not changed: turning this off puts Raphael back on those recipes. Raphael's automatic switch and automatic generation skip the recipes SirenCraft takes over.\nOnly available while the option above is on.".Loc());
+                }
                 // 權重檔驗證不過＝這個開關不起作用，要在列上看得見。
                 if (P.Config.SirenAutoSelect && CraftingLogic.Solvers.SirenRuntime.Planner() == null)
                     ImGuiEx.TextWrapped(ImGuiColors.DalamudYellow, "SirenCraft is disabled (??), so this option has no effect.".Loc(CraftingLogic.Solvers.SirenRuntime.Failure));

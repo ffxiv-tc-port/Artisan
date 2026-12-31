@@ -52,6 +52,8 @@ namespace Artisan
         public ScriptSolverSettings ScriptSolverConfig = new();
         /// <summary>沒有指定解算器的配方，SirenCraft（實驗）支援就自動用它（見 <see cref="SirenSolverDefinition.AutoPick"/>）。</summary>
         public bool SirenAutoSelect = false;
+        /// <summary>指定 Raphael 的配方也讓給 SirenCraft（見 <see cref="SirenSolverDefinition.ReplacesRaphael"/>）。</summary>
+        public bool SirenReplaceRaphael = false;
 
         public Dictionary<uint, RecipeConfig> RecipeConfigs = new();
 

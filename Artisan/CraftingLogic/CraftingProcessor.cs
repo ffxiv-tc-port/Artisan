@@ -105,6 +105,11 @@ public static class CraftingProcessor
 
     public static ISolverDefinition.Desc GetSolverForRecipe(RecipeConfig? recipeConfig, CraftState craft)
     {
+        // 子選項：指定 Raphael 的配方 SirenCraft 支援就改用它。只在這裡判斷、不改寫設定檔；臨時解算器照舊優先。
+        if (recipeConfig is { TempSolverType.Length: 0 } && SirenSolverDefinition.ReplacesRaphael(recipeConfig)
+            && SirenSolverDefinition.AutoPick(craft) is { } sirenOverRaphael)
+            return sirenOverRaphael;
+
         var s = FindSolver(craft, recipeConfig?.CurrentSolverType ?? "", recipeConfig?.CurrentSolverFlavour ?? 0);
         if (s != null)
             return s.Value;

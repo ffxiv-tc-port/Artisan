@@ -2,6 +2,7 @@
 using Artisan.ContextMenus;
 using Artisan.CraftingLists;
 using Artisan.CraftingLogic;
+using Artisan.CraftingLogic.Solvers;
 using Artisan.GameInterop;
 using Artisan.IPC;
 using Artisan.RawInformation;
@@ -301,6 +302,7 @@ public unsafe class Artisan : IDalamudPlugin
         Step("PreCrafting.Update", PreCrafting.Update);
         Step("Endurance.Update", Endurance.Update);
         Step("CollectableSubcraftNq.Tick", CollectableSubcraftNq.Tick);
+        Step("SirenEstimates.Tick", SirenEstimates.Tick);
 
         if (cw.RepeatTrial && !Endurance.Enable)
         {

@@ -1286,7 +1286,14 @@ internal class ListEditor : Window, IDisposable
             Volatile.Write(ref listTimeRunning, 1);
             Task.Run(() =>
             {
-                try { listTime = CraftingListUI.GetListTimer(SelectedList, listTimerStats); }
+                try
+                {
+                    // 有配方還沒算好就先不更新（一開始是「不明」），不顯示偏低的時間；下一次重算會補上。
+                    var unknowns = SirenEstimates.Unknowns;
+                    var time = CraftingListUI.GetListTimer(SelectedList, listTimerStats);
+                    if (SirenEstimates.Unknowns == unknowns)
+                        listTime = time;
+                }
                 finally { Volatile.Write(ref listTimeRunning, 0); }
             });
         }

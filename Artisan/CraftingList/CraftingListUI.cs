@@ -1,5 +1,6 @@
 ﻿using Artisan.Autocraft;
 using Artisan.CraftingLogic;
+using Artisan.CraftingLogic.Solvers;
 using Artisan.GameInterop;
 using Artisan.IPC;
 using Artisan.RawInformation;
@@ -255,6 +256,7 @@ namespace Artisan.CraftingLists
             Task.Run(() =>
             {
                 TimeSpan output = new();
+                var unknowns = SirenEstimates.Unknowns;
                 for (int i = CraftingListFunctions.CurrentIndex; i < selectedList.ExpandedList.Count; i++)
                 {
                     var item = selectedList.ExpandedList[i];
@@ -263,7 +265,9 @@ namespace Artisan.CraftingLists
                     output = output.Add(GetCraftDuration(item, (options?.NQOnly ?? false), statsSnapshot)).Add(TimeSpan.FromSeconds(1));
                 }
 
-                CraftingListFunctions.ListEndTime = output;
+                // 有配方還沒算好就留著原本的倒數，不寫偏低的時間；下一件做完再重算。
+                if (SirenEstimates.Unknowns == unknowns)
+                    CraftingListFunctions.ListEndTime = output;
             });
         }
 

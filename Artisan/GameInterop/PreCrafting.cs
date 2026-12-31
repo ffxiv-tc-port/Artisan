@@ -508,6 +508,48 @@ public unsafe static class PreCrafting
     private static TaskResult AbortClassChangeOverBudget(Job job)
         => AbortClassChange($"換不了 {JobDisplay.Name(job)} 的套裝（等了約 {ClassChangeBudget.BudgetMs / 1000} 秒職業都沒換過去，試了 {_classChangeBudget.Attempts} 次，遊戲最後一次回傳 {_classChangeBudget.LastResult}）");
 
+    private static readonly OccupiedWait _occupiedWait = new();
+    private static bool _occupiedWaitForList;
+
+    /// <summary>
+    /// 佔用中（傳喚鈴、對話、過場）遊戲一律拒絕換職業：true＝先等，不送、不扣換職業預算。
+    /// 不設時間上限（僱員可能處理很久），等超過 <see cref="OccupiedWait.NoticeMs"/> 就在聊天欄說一次。只在框架執行緒呼叫。
+    /// </summary>
+    internal static bool WaitWhileOccupied(Job job)
+    {
+        if (!Occupied())
+        {
+            _occupiedWait.Reset();
+            return false;
+        }
+
+        var now = Environment.TickCount64;
+        if (!_occupiedWait.IsWaiting(now))
+            _occupiedWaitForList = ListRunning;
+        if (_occupiedWait.ShouldNotify(now))
+        {
+            var why = Svc.Condition[ConditionFlag.OccupiedSummoningBell] ? "傳喚鈴使用中" : "對話、過場或其他操作進行中";
+            DuoLog.Warning($"Artisan：角色正在忙碌（{why}），還不能換成{JobDisplay.Name(job)}。忙碌結束後會自動接著做；不想等的話請停止製作。");
+        }
+        return true;
+    }
+
+    private static bool ListRunning => CraftingListUI.Processing && !CraftingListFunctions.Paused;
+
+    // 等的時候清單被暫停或結束（有些暫停路徑不清佇列）就放棄，不在停下之後才換職業。
+    private static TaskResult HoldClassChange(long now)
+    {
+        if (_occupiedWaitForList && !ListRunning)
+        {
+            Svc.Log.Information("[Artisan] 等待換職業時製作清單已停下，放棄這次換職業。");
+            _occupiedWait.Reset();
+            return TaskResult.Abort;
+        }
+
+        _classChangeBudget.Hold(now);
+        return TaskResult.Retry;
+    }
+
     public static TaskResult TaskClassChange(Job job)
     {
         if (job == CharacterInfo.JobID)
@@ -568,6 +610,10 @@ public unsafe static class PreCrafting
                     }
                     else
                     {
+                        // 排在確認框的旁觀之後：等使用者回答時不能停止輪詢。
+                        if (WaitWhileOccupied(job))
+                            return HoldClassChange(now);
+
                         if (_classChangeBudget.Expired(now, (uint)job))
                             return AbortClassChangeOverBudget(job);
 
@@ -578,6 +624,9 @@ public unsafe static class PreCrafting
                         return TaskResult.Retry;
                     }
                 }
+
+                if (WaitWhileOccupied(job))
+                    return HoldClassChange(now);
 
                 if (_classChangeBudget.Expired(now, (uint)job))
                     return AbortClassChangeOverBudget(job);

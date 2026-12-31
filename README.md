@@ -10,6 +10,8 @@
 - **自動製作**：依巨集或內建解算器自動執行製作技能，解算器可選標準、專家、
   機會主義、材料奇蹟、進度優先，或呼叫 Raphael 演算法求最佳解（隨插件附帶
   [raphael-rs](https://github.com/KonaeAkira/raphael-rs) 求解程式）。
+- **SirenCraft（實驗）解算器**：預設不選，只有在配方設定的「解算器」下拉手動指定才會用；
+  配方視窗不做事前模擬。
 - **巨集編輯器**：撰寫、匯入匯出、逐步模擬巨集執行結果。
 - **製作清單**：排入多項配方依序自動製作，可設定從僱員補貨、跳過已足夠
   數量、自動修理裝備、精製魔晶石等條件；可從 Teamcraft 匯入清單。
@@ -96,3 +98,4 @@
   [TataruPraise](https://github.com/ffxiv-tc-port/TataruPraise)（語音提醒）。
 
 授權：BSD-3-Clause（見 LICENCE.md）
+內含 [SirenCraft](https://github.com/extrant/SirenCraft)（MIT，授權與其第三方聲明見 `ThirdParty/SirenCraft/`）。

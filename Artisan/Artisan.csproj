@@ -125,6 +125,14 @@
     <ProjectReference Include="..\ECommons\ECommons\ECommons.csproj" />
     <ProjectReference Include="..\OtterGui\OtterGui.csproj" />
     <ProjectReference Include="..\PunishLib\PunishLib\PunishLib.csproj" />
+    <!-- SirenCraft（MIT）實驗解算器；權重檔與程式同版綁定，放在輸出的 SirenCraft/ 底下（SirenRuntime 驗 SHA-256）。 -->
+    <ProjectReference Include="..\ThirdParty\SirenCraft\SirenCraft.csproj" />
+    <None Include="..\ThirdParty\SirenCraft\data\solver\expert.net" Link="SirenCraft\expert.net">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\ThirdParty\SirenCraft\LICENSE" Link="SirenCraft\LICENSE">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
     <Reference Include="Newtonsoft.Json">
       <HintPath>$(DalamudLibPath)Newtonsoft.Json.dll</HintPath>
       <Private>false</Private>

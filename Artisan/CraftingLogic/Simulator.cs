@@ -194,6 +194,13 @@ public static class Simulator
         hintColor = ImGuiColors.DalamudWhite;
         tooltip = "";
         var solverDesc = CraftingProcessor.GetSolverForRecipe(config, craft);
+        // 刻意不模擬：SirenCraft 每步要想約 1 ms，取樣器每幀至少跑完一整局＝開著配方視窗就持續卡頓。
+        if (solverDesc.Def is Solvers.SirenSolverDefinition)
+        {
+            hintColor = ImGuiColors.DalamudGrey;
+            tooltip = "SirenCraft（實驗）每一步的計算量太大，不在配方視窗事前模擬。\n實際製作時才逐步計算。";
+            return "完成率 ?　品質中位 ?　（SirenCraft 不做事前模擬）";
+        }
         var solver = solverDesc.CreateSolver(craft);
         if (solver == null) return "沒有找到有效的解算器";
         var startingQuality = GetStartingQuality(recipe, assumeMaxStartingQuality, craft.StatLevel);

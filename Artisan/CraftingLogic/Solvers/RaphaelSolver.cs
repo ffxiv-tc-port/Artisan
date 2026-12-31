@@ -532,7 +532,7 @@ namespace Artisan.CraftingLogic.Solvers
                                 {
                                     Svc.Log.Debug("Switching to Raphael solver");
                                     var opt = CraftingProcessor.GetAvailableSolversForRecipe(craft, true).FirstOrNull(x => x.Name == "Raphael Recipe Solver".Loc());
-                                    if (opt is not null)
+                                    if (opt is not null && !SirenSolverDefinition.IsAssigned(craft.Recipe.RowId))
                                     {
                                         var config = P.Config.RecipeConfigs.GetValueOrDefault(craft.Recipe.RowId) ?? new();
                                         config.SolverType = opt?.Def.GetType().FullName!;
@@ -548,6 +548,8 @@ namespace Artisan.CraftingLogic.Solvers
                                     {
                                         foreach (var c in crafts)
                                         {
+                                            if (SirenSolverDefinition.IsAssigned(c.Recipe.RowId))
+                                                continue;
                                             Svc.Log.Debug($"Switching {c.Recipe.RowId} ({c.Recipe.ItemResult.Value.Name}) to Raphael solver");
                                             // 每個配方改自己那份設定:共用同一個物件會蓋掉各配方自己的食物與藥水。
                                             var config = P.Config.RecipeConfigs.GetValueOrDefault(c.Recipe.RowId) ?? new();

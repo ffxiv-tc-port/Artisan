@@ -46,6 +46,7 @@ public static class CraftingProcessor
         SolverDefinitions.Add(new MacroSolverDefinition());
         SolverDefinitions.Add(new ScriptSolverDefinition());
         SolverDefinitions.Add(new RaphaelSolverDefintion());
+        SolverDefinitions.Add(new SirenSolverDefinition());
 
         Crafting.CraftStarted += OnCraftStarted;
         Crafting.CraftAdvanced += OnCraftAdvanced;

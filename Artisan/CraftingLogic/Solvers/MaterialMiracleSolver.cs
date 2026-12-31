@@ -68,6 +68,7 @@ public class MaterialMiracleSolver : Solver, ICraftValidator
         StandardSolverDefinition => P.Config.UseMaterialMiracle,
         RaphaelSolverDefintion => P.Config.UseMaterialMiracle,
         ExpertSolverDefinition => P.Config.ExpertSolverConfig.UseMaterialMiracle,
+        SirenSolverDefinition => P.Config.UseMaterialMiracle,
         _ => false,
     };
 

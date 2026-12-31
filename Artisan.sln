@@ -18,6 +18,8 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "OtterGui", "OtterGui\OtterG
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "DemoScripts", "DemoScripts\DemoScripts.csproj", "{8DB66EBD-4D73-4991-9D2F-DA57C7D2BCE4}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "SirenCraft", "ThirdParty\SirenCraft\SirenCraft.csproj", "{5C1E6A2B-7D3F-4E8A-9B21-3F6C0D8E4A17}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -66,6 +68,14 @@ Global
 		{8DB66EBD-4D73-4991-9D2F-DA57C7D2BCE4}.Release|Any CPU.Build.0 = Release|Any CPU
 		{8DB66EBD-4D73-4991-9D2F-DA57C7D2BCE4}.Release|x64.ActiveCfg = Release|Any CPU
 		{8DB66EBD-4D73-4991-9D2F-DA57C7D2BCE4}.Release|x64.Build.0 = Release|Any CPU
+		{5C1E6A2B-7D3F-4E8A-9B21-3F6C0D8E4A17}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5C1E6A2B-7D3F-4E8A-9B21-3F6C0D8E4A17}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5C1E6A2B-7D3F-4E8A-9B21-3F6C0D8E4A17}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{5C1E6A2B-7D3F-4E8A-9B21-3F6C0D8E4A17}.Debug|x64.Build.0 = Debug|Any CPU
+		{5C1E6A2B-7D3F-4E8A-9B21-3F6C0D8E4A17}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5C1E6A2B-7D3F-4E8A-9B21-3F6C0D8E4A17}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5C1E6A2B-7D3F-4E8A-9B21-3F6C0D8E4A17}.Release|x64.ActiveCfg = Release|Any CPU
+		{5C1E6A2B-7D3F-4E8A-9B21-3F6C0D8E4A17}.Release|x64.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

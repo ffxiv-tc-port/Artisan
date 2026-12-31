@@ -874,6 +874,18 @@ namespace Artisan.UI
                     P.Config.Save();
             }
 
+            if (ImGui.CollapsingHeader("SirenCraft (experimental) Settings".Loc()))
+            {
+                if (ImGui.Checkbox("Automatically use SirenCraft (experimental) when it supports the recipe".Loc(), ref P.Config.SirenAutoSelect))
+                    P.Config.Save();
+                ImGui.SameLine();
+                if (TcUi.InfoMarker())
+                    TcUi.Tooltip("SirenCraft is an experimental solver. When on, recipes without an assigned solver use it whenever it supports them, ahead of Raphael and the standard/expert solvers. Recipes you assigned a solver to keep it, and recipes it does not support are picked as before.\nRaphael's automatic switch leaves these recipes alone (recipes it already switched count as assigned).\nThe recipe window does not simulate SirenCraft in advance: completion and quality show '?'.".Loc());
+                // 權重檔驗證不過＝這個開關不起作用，要在列上看得見。
+                if (P.Config.SirenAutoSelect && CraftingLogic.Solvers.SirenRuntime.Planner() == null)
+                    ImGuiEx.TextWrapped(ImGuiColors.DalamudYellow, "SirenCraft is disabled (??), so this option has no effect.".Loc(CraftingLogic.Solvers.SirenRuntime.Failure));
+            }
+
             using (ImRaii.Disabled())
             {
                 if (ImGui.CollapsingHeader("Script Solver Settings (Currently Disabled)".Loc()))

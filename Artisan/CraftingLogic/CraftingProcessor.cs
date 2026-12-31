@@ -124,6 +124,9 @@ public static class CraftingProcessor
                     "The solver assigned to this recipe is not available right now.".Loc());
         }
 
+        if (configuredType.Length == 0 && SirenSolverDefinition.AutoPick(craft) is { } siren)
+            return siren;
+
         if (configuredType.Length == 0 && CosmicRaphaelGate.PreferRaphael(craft) is { } raphael)
             return raphael;
 

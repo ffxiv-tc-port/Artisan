@@ -26,7 +26,9 @@ internal static class CosmicRaphaelGate
     private static bool Enabled(CraftState craft)
     {
         var cfg = P.Config.RaphaelSolverConfig;
-        return craft.IsCosmic && cfg.CosmicUnassignedRaphael && cfg.AutoSwitch && (!craft.CraftExpert || cfg.GenerateOnExperts);
+        // 會自動挑到 SirenCraft 的配方不等 Raphael、也不說「沒用 Raphael」。
+        return craft.IsCosmic && cfg.CosmicUnassignedRaphael && cfg.AutoSwitch && (!craft.CraftExpert || cfg.GenerateOnExperts)
+               && SirenSolverDefinition.AutoPick(craft) == null;
     }
 
     /// <summary>沒有指定解算器的宇宙配方：有符合目前條件的 Raphael 解就回傳它，否則 null（照舊依優先度挑）。</summary>

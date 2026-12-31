@@ -298,6 +298,7 @@ internal sealed class NqMaterialCheckView(NewCraftingList list) : IDisposable
         SolveFail.NoThreshold => "Unknown: no collectability thresholds found for this item.".Loc(),
         SolveFail.NoStats => "Unknown: no stats for this job (no gearset).".Loc(),
         SolveFail.NotRaphael => "Unknown: this recipe is not solved by Raphael (not assigned, and automatic generation is off).".Loc(),
+        SolveFail.SirenAuto => "Unknown: this recipe is crafted by SirenCraft (experimental, selected automatically), not by Raphael.".Loc(),
         SolveFail.Level => "Unknown: job level is below the recipe level.".Loc(),
         SolveFail.Timeout => "Unknown: solving timed out.".Loc(),
         _ => "Unknown: solving failed (??).".Loc(solve.Detail),

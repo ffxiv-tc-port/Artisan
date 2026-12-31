@@ -12,7 +12,7 @@ using SC = SirenCraft.Core;
 namespace Artisan.CraftingLogic.Solvers;
 
 // 本檔假設與契約：
-// - SirenCraft（MIT，原始碼在 repo 根 ThirdParty/SirenCraft）只當「實驗解算器」：優先度 0，自動挑選永遠挑不到，只有使用者在配方設定手動指定才用。
+// - SirenCraft（MIT，原始碼在 repo 根 ThirdParty/SirenCraft）只當「實驗解算器」：優先度 0，照優先度挑永遠挑不到；只有使用者在配方設定手動指定，或開了「自動選 SirenCraft」（<see cref="SirenSolverDefinition.AutoPick"/>，先於優先度與宇宙 Raphael）才用。
 // - 權重檔與程式同版綁定：SHA-256＋輸入區塊清單任一不符＝整個解算器不出現在清單（ValueNet.Load 對區塊名不符會靜默填 0，不能只靠它擲例外）。
 // - SirenCraft 的 Planner／ValueNet 有 [ThreadStatic] 暫存 ⇒ 只在框架執行緒思考；別的執行緒呼叫一律回 None（清單預估時間會顯示「不明」）。
 // - 狀態機率自己填：出貨的 CraftState 沒有狀態機率表（只有模擬器介面會設），直接轉換會變成永遠「通常」。
@@ -29,9 +29,33 @@ public class SirenSolverDefinition : ISolverDefinition
 
     public Solver Create(CraftState craft, int flavour) => new SirenSolver();
 
-    /// <summary>使用者在這道配方手動選了 SirenCraft。Raphael 的「解出來自動切換」不蓋掉它：實驗解算器只會是使用者自己選的。</summary>
+    /// <summary>使用者在這道配方手動選了 SirenCraft。Raphael 的「解出來自動切換」不蓋掉它。</summary>
     public static bool IsAssigned(uint recipeId)
         => P.Config.RecipeConfigs.GetValueOrDefault(recipeId)?.SolverType == typeof(SirenSolverDefinition).FullName;
+
+    /// <summary>
+    /// 「自動選 SirenCraft」開著、且 SirenCraft 支援這道配方（權重檔驗過、有狀態機率）時回它的選項，否則 null。
+    /// 只用在沒有指定解算器的配方；關著時不碰 SirenCraft 的任何東西。可從任何執行緒呼叫（權重載入有鎖，之後只查表）。
+    /// </summary>
+    public static ISolverDefinition.Desc? AutoPick(CraftState craft)
+    {
+        if (!P.Config.SirenAutoSelect)
+            return null;
+        // 回清單裡那一個實例：配方設定的下拉用 Def 參考相等判斷目前選的是哪個。
+        foreach (var def in CraftingProcessor.SolverDefinitions)
+        {
+            if (def is not SirenSolverDefinition)
+                continue;
+            foreach (var f in def.Flavours(craft))
+                if (f.UnsupportedReason.Length == 0)
+                    return f;
+        }
+        return null;
+    }
+
+    /// <summary>設定檔沒指定解算器、之後會自動挑到 SirenCraft：Raphael 不替它求解、自動切換不寫入（寫了就變成「已指定 Raphael」）。</summary>
+    public static bool AutoPicks(RecipeConfig? config, CraftState craft)
+        => (config?.SolverType.Length ?? 0) == 0 && AutoPick(craft) != null;
 }
 
 /// <summary>每一步把 Artisan 的局面轉成 SirenCraft 的局面，問一次 Advisor。同一局面的答案快取（決定性模擬會重複問同一串局面）。</summary>

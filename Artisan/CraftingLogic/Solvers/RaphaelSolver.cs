@@ -532,7 +532,8 @@ namespace Artisan.CraftingLogic.Solvers
                                 {
                                     Svc.Log.Debug("Switching to Raphael solver");
                                     var opt = CraftingProcessor.GetAvailableSolversForRecipe(craft, true).FirstOrNull(x => x.Name == "Raphael Recipe Solver".Loc());
-                                    if (opt is not null && !SirenSolverDefinition.IsAssigned(craft.Recipe.RowId))
+                                    if (opt is not null && !SirenSolverDefinition.IsAssigned(craft.Recipe.RowId)
+                                        && !SirenSolverDefinition.AutoPicks(P.Config.RecipeConfigs.GetValueOrDefault(craft.Recipe.RowId), craft))
                                     {
                                         var config = P.Config.RecipeConfigs.GetValueOrDefault(craft.Recipe.RowId) ?? new();
                                         config.SolverType = opt?.Def.GetType().FullName!;
@@ -548,7 +549,8 @@ namespace Artisan.CraftingLogic.Solvers
                                     {
                                         foreach (var c in crafts)
                                         {
-                                            if (SirenSolverDefinition.IsAssigned(c.Recipe.RowId))
+                                            if (SirenSolverDefinition.IsAssigned(c.Recipe.RowId)
+                                                || SirenSolverDefinition.AutoPicks(P.Config.RecipeConfigs.GetValueOrDefault(c.Recipe.RowId), c))
                                                 continue;
                                             Svc.Log.Debug($"Switching {c.Recipe.RowId} ({c.Recipe.ItemResult.Value.Name}) to Raphael solver");
                                             // 每個配方改自己那份設定:共用同一個物件會蓋掉各配方自己的食物與藥水。
@@ -1093,7 +1095,7 @@ namespace Artisan.CraftingLogic.Solvers
                     }
                     var solverIsRaph = config.SolverType == opt?.Def.GetType().FullName!;
                     // 重求成功會照自動切換改配方的解算器：指定了別的解算器的配方不碰。
-                    if (liveStats && (solverIsRaph || config.CurrentSolverType.Length == 0) && !CosmicRaphaelGate.OwnsAutoBuild(config, craft))
+                    if (liveStats && (solverIsRaph || config.CurrentSolverType.Length == 0) && !CosmicRaphaelGate.OwnsAutoBuild(config, craft) && !SirenSolverDefinition.AutoPicks(config, craft))
                     {
                         if (!TryRefreshFreeOpener(craft, solution!, key) && !TryRefreshReliability(craft, solution!, key))
                             TryRefreshDelineation(craft, solution!, key);
@@ -1153,8 +1155,8 @@ namespace Artisan.CraftingLogic.Solvers
 
                     // 臨時解算器生效中就不要自動產生 Raphael 解:那是別的外掛透過 IPC 指定的,
                     // 自動產生會在使用者沒看畫面時把設定檔的解算器解算起來、蓋掉臨時指定的意圖。
-                    // 清單這一列只做進展時也不產生：用不到這份解，求解中又會擋住開工。
-                    if (config.TempSolverType.Length == 0 && liveStats && P.Config.RaphaelSolverConfig.AutoGenerate && !CosmicRaphaelGate.OwnsAutoBuild(config, craft) && !CraftingLists.NqProgressOnly.ForCurrentListRow(craft) && CraftingProcessor.GetAvailableSolversForRecipe(craft, true).Any())
+                    // 清單這一列只做進展時也不產生：用不到這份解，求解中又會擋住開工。會自動挑到 SirenCraft 的配方同理。
+                    if (config.TempSolverType.Length == 0 && liveStats && P.Config.RaphaelSolverConfig.AutoGenerate && !CosmicRaphaelGate.OwnsAutoBuild(config, craft) && !CraftingLists.NqProgressOnly.ForCurrentListRow(craft) && !SirenSolverDefinition.AutoPicks(config, craft) && CraftingProcessor.GetAvailableSolversForRecipe(craft, true).Any())
                     {
                         if (!craft.CraftExpert || (craft.CraftExpert && P.Config.RaphaelSolverConfig.GenerateOnExperts))
                             Build(craft, TempConfigs[key]);

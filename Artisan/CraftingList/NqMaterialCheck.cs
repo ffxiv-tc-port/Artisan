@@ -27,7 +27,7 @@ namespace Artisan.CraftingLists
     /// </remarks>
     internal sealed class NqMaterialCheck : IDisposable
     {
-        internal enum SolveFail { None, NoStats, NotRaphael, Level, Timeout, CliError, NoThreshold }
+        internal enum SolveFail { None, NoStats, NotRaphael, Level, Timeout, CliError, NoThreshold, SirenAuto }
 
         /// <param name="Cap">判準的目標品質：一般配方是品質上限，<paramref name="Collectable"/> 時是目標段數的門檻。</param>
         internal sealed record SolveResult(NqSolveOutcome Outcome, int FinalQuality, int Cap, SolveFail Fail, string Detail, bool Collectable = false);
@@ -117,6 +117,12 @@ namespace Artisan.CraftingLists
                 // 公會加成不算：清單跑到一半可能就過期了。
                 stats.AddConsumables(new(config.RequiredFood, config.RequiredFoodHQ), new(config.RequiredPotion, config.RequiredPotionHQ), 0);
                 var craft = Crafting.BuildCraftStateForRecipe(stats, (Job)((uint)Job.CRP + craftType), recipe);
+                // 與 UsesRaphael 同一份設定：沒指定、會自動挑到 SirenCraft 的配方不是 Raphael 做的，它的最差情況不代表實際。
+                if (SirenSolverDefinition.AutoPicks(P.Config.RecipeConfigs.GetValueOrDefault(id), craft))
+                {
+                    pre[id] = new(NqSolveOutcome.Unknown, 0, 0, SolveFail.SirenAuto, "", collectable);
+                    continue;
+                }
                 var cap = collectable ? CollectableTarget(craft, P.Config.SolverCollectibleMode) : Calculations.RecipeMaxQuality(craft.Recipe, craft.LevelTable);
                 if (collectable && cap <= 0)
                 {

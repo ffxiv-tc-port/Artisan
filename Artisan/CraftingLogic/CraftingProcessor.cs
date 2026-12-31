@@ -167,7 +167,7 @@ public static class CraftingProcessor
                 if (_progressOnlyNoticed != craft.RecipeId)
                 {
                     _progressOnlyNoticed = craft.RecipeId;
-                    Svc.Log.Information($"Artisan: 清單項目 #{craft.RecipeId} 設成簡易製作但這個配方還不能簡易製作，改用一般製作且只做進展（不跑品質、不等 Raphael）。");
+                    DuoLog.Information($"Artisan：清單裡的「{craft.Recipe.ItemResult.Value.Name.ToDalamudString().TextValue}」勾了簡易製作、但目前還不能簡易製作（通常是還沒做過），這次改用一般製作且只做進展、不衝品質（解算器設定不會套用）。要做 HQ 請到清單的配方選項取消勾選「簡易製作此物品」。");
                 }
                 return f;
             }

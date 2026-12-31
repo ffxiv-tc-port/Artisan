@@ -195,7 +195,8 @@ namespace Artisan.CraftingLists
                     {
                         item.ListItemOptions = new ListItemOptions();
                     }
-                    item.ListItemOptions.NQOnly = true;
+                    // 不能簡易製作的配方勾了會變成只做進展、不衝品質。
+                    item.ListItemOptions.NQOnly = LuminaSheets.RecipeSheet.TryGetValue(item.ID, out var r) && r.CanQuickSynth;
                 }
             }
 

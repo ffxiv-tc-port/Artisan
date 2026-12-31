@@ -153,11 +153,11 @@ internal static class CraftingListHelpers
             {
                 existing.Quantity = (int)Math.Min(int.MaxValue, (long)existing.Quantity + crafts);
                 if (nqOnExisting)
-                    (existing.ListItemOptions ??= new ListItemOptions()).NQOnly = list.AddAsQuickSynth;
+                    (existing.ListItemOptions ??= new ListItemOptions()).NQOnly = list.AddAsQuickSynth && recipe.CanQuickSynth;
             }
             else
             {
-                list.Recipes.Add(new ListItem { ID = recipe.RowId, Quantity = crafts, ListItemOptions = new ListItemOptions { NQOnly = list.AddAsQuickSynth } });
+                list.Recipes.Add(new ListItem { ID = recipe.RowId, Quantity = crafts, ListItemOptions = new ListItemOptions { NQOnly = list.AddAsQuickSynth && recipe.CanQuickSynth } });
             }
             added++;
         }

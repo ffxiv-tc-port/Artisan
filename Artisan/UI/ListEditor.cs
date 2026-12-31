@@ -1938,7 +1938,7 @@ internal class ListEditor : Window, IDisposable
             ImGui.SameLine();
             if (ImGui.Button("Apply To all".Loc() + "###QuickSynthAll"))
             {
-                foreach (var r in SelectedList.Recipes.Where(n => LuminaSheets.RecipeSheet[n.ID].CanQuickSynth))
+                foreach (var r in SelectedList.Recipes.Where(n => !options.NQOnly || LuminaSheets.RecipeSheet[n.ID].CanQuickSynth))
                 {
                     if (r.ListItemOptions == null)
                     { r.ListItemOptions = new(); }
@@ -1957,6 +1957,13 @@ internal class ListEditor : Window, IDisposable
         else
         {
             ImGui.TextWrapped("This item cannot be quick synthed.".Loc());
+            // 同一個旗標在這種配方＝只做進展（見 NqProgressOnly）；一定要畫出來，不然勾上了沒地方取消。
+            var progressOnly = options.NQOnly;
+            if (ImGui.Checkbox("Progress only for this item (ignores quality)".Loc(), ref progressOnly))
+            {
+                options.NQOnly = progressOnly;
+                P.Config.Save();
+            }
         }
 
         // Retrieve the list of recipes matching the selected recipe name from the preprocessed lookup table.

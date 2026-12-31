@@ -29,9 +29,18 @@ public static class SolverUtils
     {
         var delay = (double)P.Config.AutoDelay + (P.Config.DelayRecommendation ? P.Config.RecommendationDelay : 0);
         var delaySeconds = delay / 1000;
-        var solver = csolver.Clone();
+        var (animation, actions) = csolver is Solvers.SirenSolver
+            ? Solvers.SirenEstimates.Get(csolver, craft, startingQuality)
+            : MeasureCraft(csolver, craft, startingQuality);
+        return TimeSpan.FromSeconds(animation + actions * delaySeconds); // Counting crafting duration + 2 seconds between crafts.
+    }
 
-        double duration = 0;
+    /// <summary>照解算器決定性地走一遍：動作動畫總秒數與動作數（不含使用者設定的延遲）。解算器中途停下＝只算到那裡。</summary>
+    internal static (double AnimationSeconds, int Actions) MeasureCraft(Solver csolver, CraftState craft, int startingQuality)
+    {
+        var solver = csolver.Clone();
+        double animation = 0;
+        var actions = 0;
         var step = Simulator.CreateInitial(craft, startingQuality);
         while (Simulator.Status(craft, step) == Simulator.CraftStatus.InProgress)
         {
@@ -39,14 +48,15 @@ public static class SolverUtils
             if (action == Skills.None)
                 break;
 
-            duration += (action.ActionIsLengthyAnimation() ? 2.5 : 1.25) + delaySeconds;
+            animation += action.ActionIsLengthyAnimation() ? 2.5 : 1.25;
+            ++actions;
 
             var (res, next) = Simulator.Execute(craft, step, action, 0, 1);
             if (res == Simulator.ExecuteResult.CantUse)
                 break;
             step = next;
         }
-        return TimeSpan.FromSeconds(duration); // Counting crafting duration + 2 seconds between crafts.
+        return (animation, actions);
     }
 
     public static double EstimateQualityPercent(Solver solver, CraftState craft, int startingQuality)

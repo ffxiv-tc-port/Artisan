@@ -5,6 +5,7 @@ using SirenCraft.Solver;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
 using SC = SirenCraft.Core;
@@ -14,7 +15,7 @@ namespace Artisan.CraftingLogic.Solvers;
 // 本檔假設與契約：
 // - SirenCraft（MIT，原始碼在 repo 根 ThirdParty/SirenCraft）只當「實驗解算器」：優先度 0，照優先度挑永遠挑不到；只有使用者在配方設定手動指定，或開了「自動選 SirenCraft」（<see cref="SirenSolverDefinition.AutoPick"/>，先於優先度與宇宙 Raphael）才用。
 // - 權重檔與程式同版綁定：SHA-256＋輸入區塊清單任一不符＝整個解算器不出現在清單（ValueNet.Load 對區塊名不符會靜默填 0，不能只靠它擲例外）。
-// - SirenCraft 的 Planner／ValueNet 有 [ThreadStatic] 暫存 ⇒ 只在框架執行緒思考；別的執行緒呼叫一律回 None（清單預估時間會顯示「不明」）。
+// - SirenCraft 的 Planner／ValueNet 有 [ThreadStatic] 暫存 ⇒ 只在框架執行緒思考；別的執行緒呼叫一律回 None，預估時間改讀 <see cref="SirenEstimates"/> 的快取。
 // - 狀態機率自己填：出貨的 CraftState 沒有狀態機率表（只有模擬器介面會設），直接轉換會變成永遠「通常」。
 
 /// <summary>SirenCraft 求解器（實驗）。權重檔驗證不過時不提供任何選項。</summary>
@@ -70,7 +71,7 @@ public sealed class SirenSolver : Solver
 
     public override Recommendation Solve(CraftState craft, StepState step)
     {
-        if (Svc.Framework is { } fw && !fw.IsInFrameworkUpdateThread)
+        if (!SirenRuntime.OnGameThread)
             return new(Skills.None, "SirenCraft only thinks on the game thread");
         try
         {
@@ -117,7 +118,7 @@ public static class SirenRuntime
     internal const string WeightsSha256 = "47e4a3c6ea2a687f62d73c30edc467a601eec2a76d08b0ff746f5c95c33e9755";
     internal const long WeightsSize = 433177;
     internal const int MemoCap = 4096;
-    private const int ContextCap = 16;
+    private const int ContextCap = 64;
     private const int Depth = 2;
 
     // 非專家配方實機普查（n=18,975 次狀態轉換）：通常→高品質 11.93%、→最高品質 2.13%。
@@ -133,9 +134,14 @@ public static class SirenRuntime
         public readonly SC.CraftSpec Spec = spec;
         public readonly Advisor Advisor = advisor;
         public readonly Dictionary<SC.CraftState, SC.CraftAction> Memo = new();
+        internal long LastUsed;
     }
 
     private static readonly Dictionary<string, Context> Contexts = new(StringComparer.Ordinal);
+    private static long _useClock;
+
+    /// <summary>可以思考的執行緒；離線量測台沒有 Dalamud 服務，視為可以。</summary>
+    internal static bool OnGameThread => Svc.Framework is not { } fw || fw.IsInFrameworkUpdateThread;
 
     /// <summary>權重驗證失敗的原因；成功或還沒載入時為空字串。</summary>
     public static string Failure => _failure;
@@ -241,24 +247,33 @@ public static class SirenRuntime
     public static string UnsupportedReason(CraftState craft)
         => craft.CraftExpert && ExpertOdds(craft) == null ? "SirenCraft has no condition odds for this recipe".Loc() : "";
 
+    /// <summary>配方＋能力值（已含食物藥水）＋奇蹟之材次數：決定 SirenCraft 每一步答案的全部輸入。可從任何執行緒呼叫。</summary>
+    internal static string KeyFor(CraftState craft)
+        => $"{craft.RecipeId}|{craft.StatCraftsmanship}/{craft.StatControl}/{craft.StatCP}/{craft.StatLevel}|{craft.Specialist}{craft.UnlockedManipulation}{craft.SplendorCosmic}|"
+                  + $"{craft.CraftProgress}/{craft.QualityCeiling}/{craft.CraftDurability}/{craft.CraftRequiredQuality}/{craft.CraftQualityMin1}/{craft.CraftQualityMin2}/{craft.CraftQualityMin3}|"
+                  + $"{(P.Config.UseMaterialMiracle && craft.MissionHasMaterialMiracle ? craft.MissionMaterialMiracleCharges : 0)}";
+
     internal static Context? ContextFor(CraftState craft)
     {
         var planner = Planner();
         if (planner == null || OddsFor(craft, out var source) is not { } odds)
             return null;
         var useMiracle = P.Config.UseMaterialMiracle;
-        var key = $"{craft.RecipeId}|{craft.StatCraftsmanship}/{craft.StatControl}/{craft.StatCP}/{craft.StatLevel}|{craft.Specialist}{craft.UnlockedManipulation}{craft.SplendorCosmic}|"
-                  + $"{craft.CraftProgress}/{craft.QualityCeiling}/{craft.CraftDurability}/{craft.CraftRequiredQuality}/{craft.CraftQualityMin1}/{craft.CraftQualityMin2}/{craft.CraftQualityMin3}|"
-                  + $"{(useMiracle && craft.MissionHasMaterialMiracle ? craft.MissionMaterialMiracleCharges : 0)}";
+        var key = KeyFor(craft);
         if (Contexts.TryGetValue(key, out var ctx))
+        {
+            ctx.LastUsed = ++_useClock;
             return ctx;
+        }
 
         var spec = ToSpec(craft, odds, useMiracle);
         var recipe = SirenRecipes.FromLumina(craft.Recipe);
         var goal = spec.Goal(recipe);
         ctx = new Context(spec, new Advisor(planner, recipe, spec, goal, Depth));
+        // 只丟最久沒用的：整個清空會讓種類超過上限的清單每輪全部重算。
         if (Contexts.Count >= ContextCap)
-            Contexts.Clear();
+            Contexts.Remove(Contexts.MinBy(static x => x.Value.LastUsed).Key);
+        ctx.LastUsed = ++_useClock;
         Contexts[key] = ctx;
         // Information：要使用者回報的診斷（一組配方＋能力值一行）。
         Svc.Log.Information($"[SirenCraft] 配方 {craft.RecipeId}：目標品質 {goal}（上限 {spec.MaxQuality}）、狀態機率 {source}、奇蹟之材 {spec.MaterialMiracleCharges} 次");

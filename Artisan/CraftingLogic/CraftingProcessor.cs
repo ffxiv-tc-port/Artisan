@@ -346,10 +346,11 @@ public static class CraftingProcessor
         var cap = craft.QualityCeiling;
         var full = finalStep.Quality >= cap;
         var cfg = P.Config.ExpertSolverConfig;
+        var useMiracle = Solver.Innermost(_activeSolver) is Solvers.SirenSolver ? P.Config.UseMaterialMiracle : cfg.UseMaterialMiracle;
         string what, result;
         if (chain.IsIntermediate(recipe.RowId))
         {
-            what = $"中間素材 {recipe.RowId}：奇蹟之材" + (used ? "用在這件" : start > 0 && cfg.UseMaterialMiracle && cfg.SaveMaterialMiracleForFinal ? "留給後面的成品" : "沒用");
+            what = $"中間素材 {recipe.RowId}：奇蹟之材" + (used ? "用在這件" : start > 0 && useMiracle && cfg.SaveMaterialMiracleForFinal ? "留給後面的成品" : "沒用");
             result = full ? "滿品質" : "不滿（中間素材必要品質是滿品質＝製作失敗）";
         }
         else

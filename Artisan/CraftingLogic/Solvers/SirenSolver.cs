@@ -96,6 +96,9 @@ public sealed class SirenSolver : Solver
             return new(Skills.None, "SirenCraft is unavailable");
 
         var st = SirenRuntime.ToState(_ctx.Spec, step);
+        // 與專家解算器同一條：連續製作任務的中間素材不用最後一次奇蹟之材，當成已經用完來想。
+        if (st.MaterialMiracleLeft > 0 && ExpertSolver.SavesMaterialMiracleForFinal(P.Config.ExpertSolverConfig, craft, step))
+            st.MaterialMiracleLeft = 0;
         if (!_ctx.Memo.TryGetValue(st, out var a))
         {
             a = _ctx.Advisor.Decide(st);
@@ -251,7 +254,7 @@ public static class SirenRuntime
     internal static string KeyFor(CraftState craft)
         => $"{craft.RecipeId}|{craft.StatCraftsmanship}/{craft.StatControl}/{craft.StatCP}/{craft.StatLevel}|{craft.Specialist}{craft.UnlockedManipulation}{craft.SplendorCosmic}|"
                   + $"{craft.CraftProgress}/{craft.QualityCeiling}/{craft.CraftDurability}/{craft.CraftRequiredQuality}/{craft.CraftQualityMin1}/{craft.CraftQualityMin2}/{craft.CraftQualityMin3}|"
-                  + $"{(P.Config.UseMaterialMiracle && craft.MissionHasMaterialMiracle ? craft.MissionMaterialMiracleCharges : 0)}";
+                  + $"{(P.Config.UseMaterialMiracle && craft.MissionHasMaterialMiracle ? craft.MissionMaterialMiracleCharges : 0)}|{P.Config.ExpertSolverConfig.SaveMaterialMiracleForFinal}";
 
     internal static Context? ContextFor(CraftState craft)
     {
